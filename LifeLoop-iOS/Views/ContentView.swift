@@ -6,7 +6,7 @@ struct ContentView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage("app.appearance") private var appearanceRaw = AppAppearance.light.rawValue
     @ScaledMetric(relativeTo: .title) private var wearerMetricFontSize: CGFloat = 28
-    @StateObject private var gps = LocationManager()
+    @State private var gps = LocationManager()
     @StateObject private var timer = EMSTimerManager.shared
     @State private var notifications = LoopNotifications.shared
     @State private var notificationGroup: LoopGroup?
@@ -122,6 +122,7 @@ struct ContentView: View {
             DeviceProfileSheet(
                 device: device,
                 bleMonitor: bleMonitor,
+                gps: gps,
                 background: LoopStyle.background,
                 surface: LoopStyle.card,
                 primaryText: LoopStyle.ink,
@@ -909,7 +910,9 @@ struct ContentView: View {
 struct DeviceProfileSheet: View {
     let device: KnownDevice
     @ObservedObject var bleMonitor: BLEMonitor
+    let gps: LocationManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @AppStorage(DevMode.storageKey) private var isDevModeEnabled = false
     @State private var deviceName: String
     @State private var isLogExpanded = false
@@ -926,6 +929,7 @@ struct DeviceProfileSheet: View {
     init(
         device: KnownDevice,
         bleMonitor: BLEMonitor,
+        gps: LocationManager,
         background: Color,
         surface: Color,
         primaryText: Color,
@@ -936,6 +940,7 @@ struct DeviceProfileSheet: View {
     ) {
         self.device = device
         self.bleMonitor = bleMonitor
+        self.gps = gps
         self.background = background
         self.surface = surface
         self.primaryText = primaryText
@@ -990,8 +995,27 @@ struct DeviceProfileSheet: View {
                 }
 
                 Section("Location") {
-                    MemberMap(name: status.name, latitude: status.lifeLoopState.latitude, longitude: status.lifeLoopState.longitude, shared: true)
-                        .listRowInsets(EdgeInsets())
+                    if !hasDeviceCoordinates && gps.isPermissionDenied {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Location access is turned off", systemImage: "location.slash.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.orange)
+                            Text("Enable Location Services in iPhone Settings to show this device’s position on the map.")
+                                .font(.footnote)
+                                .foregroundStyle(secondaryText)
+                            Button("Open iPhone Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    openURL(url)
+                                }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.vertical, 6)
+                        .listRowBackground(surface)
+                    } else {
+                        MemberMap(name: status.name, latitude: effectiveLatitude, longitude: effectiveLongitude, shared: true)
+                            .listRowInsets(EdgeInsets())
+                    }
                 }
 
                 Section("Device information") {
@@ -999,8 +1023,8 @@ struct DeviceProfileSheet: View {
                     telemetryRow(title: "BPM", value: bpmText)
                     if isDevModeEnabled {
                         telemetryRow(title: "State", value: stateDescription)
-                        telemetryRow(title: "Latitude", value: coordinateText(status.lifeLoopState.latitude))
-                        telemetryRow(title: "Longitude", value: coordinateText(status.lifeLoopState.longitude))
+                        telemetryRow(title: "Latitude", value: coordinateText(effectiveLatitude))
+                        telemetryRow(title: "Longitude", value: coordinateText(effectiveLongitude))
                     }
                     telemetryRow(title: "Last Update", value: lastUpdatedText)
                 }
@@ -1071,6 +1095,18 @@ struct DeviceProfileSheet: View {
 
     private var status: DeviceStatus {
         bleMonitor.deviceStatuses[device.id] ?? DeviceStatus(deviceID: device.id, name: currentDevice?.name ?? device.name)
+    }
+
+    private var hasDeviceCoordinates: Bool {
+        status.lifeLoopState.latitude != 0 || status.lifeLoopState.longitude != 0
+    }
+
+    private var effectiveLatitude: Double {
+        hasDeviceCoordinates ? status.lifeLoopState.latitude : gps.latitude
+    }
+
+    private var effectiveLongitude: Double {
+        hasDeviceCoordinates ? status.lifeLoopState.longitude : gps.longitude
     }
 
     private var statusText: String {
