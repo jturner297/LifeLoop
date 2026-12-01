@@ -183,6 +183,7 @@ final class BLEMonitor: NSObject, ObservableObject {
                     updatedStatus.isConnected = false
                     updatedStatus.isConnecting = false
                     updatedStatus.lifeLoopState.bpm = 0
+                    updatedStatus.lifeLoopState.isCharging = false
                 }
                 reportedStates.removeValue(forKey: id)
                 awaitingAppCancellation.remove(id)
@@ -263,13 +264,27 @@ final class BLEMonitor: NSObject, ObservableObject {
         updateStatus(for: deviceID) { status in
             let previousState = status.lifeLoopState.state
             let previousBPM = status.lifeLoopState.bpm
+            let previousCharging = status.lifeLoopState.isCharging
+            let previousBattery = status.lifeLoopState.battery
             status.lastPayload = cleaned
             status.lastUpdated = Date()
             if let newState {
                 status.lifeLoopState = newState
-                if abs(newState.bpm - previousBPM) >= 1.0 || newState.state != previousState {
+                if abs(newState.bpm - previousBPM) >= 1.0 || newState.state != previousState || newState.isCharging != previousCharging || newState.battery != previousBattery {
                     DispatchQueue.main.async {
                         self.pingAckSequence += 1
+                    }
+                }
+                if !previousCharging && newState.isCharging {
+                    let deviceName = status.name
+                    self.log("Device \(deviceName) is charging (\(newState.battery)%)")
+                    Task { @MainActor in
+                        LoopNotifications.shared.postDeviceChargingNotification(deviceID: deviceID, deviceName: deviceName, battery: newState.battery)
+                    }
+                } else if previousCharging && !newState.isCharging {
+                    self.log("Device \(status.name) stopped charging (\(newState.battery)%)")
+                    Task { @MainActor in
+                        LoopNotifications.shared.clearDeviceChargingNotification(deviceID: deviceID)
                     }
                 }
                 let warningReason = Self.emergencyReason(for: newState)
@@ -590,6 +605,7 @@ final class BLEMonitor: NSObject, ObservableObject {
             bpm: Float(values[0]) ?? fallback.bpm,
             state: Int(values[1]) ?? fallback.state,
             battery: fallback.battery,
+            isCharging: fallback.isCharging,
             latitude: Double(values[2]) ?? fallback.latitude,
             longitude: Double(values[3]) ?? fallback.longitude
         )
@@ -604,13 +620,33 @@ final class BLEMonitor: NSObject, ObservableObject {
             }
             return nil
         }
+        func boolValue(_ keys: [String]) -> Bool? {
+            for key in keys {
+                if let raw = dictionary[key], let value = parseBool(raw) { return value }
+                if let match = dictionary.first(where: { $0.key.lowercased() == key }),
+                   let value = parseBool(match.value) { return value }
+            }
+            return nil
+        }
         let bpm = doubleValue(["bpm", "heartrate", "hr"]).map(Float.init) ?? fallback.bpm
         let state = doubleValue(["state"]).map(Int.init) ?? fallback.state
         let latitude = doubleValue(["latitude", "lat"]) ?? fallback.latitude
         let longitude = doubleValue(["longitude", "lon", "lng"]) ?? fallback.longitude
         let battery = doubleValue(["battery", "bat"]).map(Int.init) ?? fallback.battery
+        let isCharging = boolValue(["chg", "charging", "ischarging"]) ?? (state == 7 ? true : fallback.isCharging)
 
-        return LifeLoopState(bpm: bpm, state: state, battery: battery, latitude: latitude, longitude: longitude)
+        return LifeLoopState(bpm: bpm, state: state, battery: battery, isCharging: isCharging, latitude: latitude, longitude: longitude)
+    }
+
+    private func parseBool(_ raw: Any) -> Bool? {
+        if let bool = raw as? Bool { return bool }
+        if let number = raw as? NSNumber { return number.intValue != 0 }
+        guard let string = raw as? String else { return nil }
+        switch string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on": return true
+        case "0", "false", "no", "off": return false
+        default: return parseDouble(string).map { $0 != 0 }
+        }
     }
 
     private func parseDouble(_ raw: Any) -> Double? {
@@ -650,6 +686,7 @@ extension BLEMonitor: CBCentralManagerDelegate {
             for id in Array(deviceStatuses.keys) {
                 deviceStatuses[id]?.isConnected = false
                 deviceStatuses[id]?.isConnecting = false
+                deviceStatuses[id]?.lifeLoopState.isCharging = false
             }
         }
         switch central.state {
@@ -721,6 +758,7 @@ extension BLEMonitor: CBCentralManagerDelegate {
             status.isConnected = false
             status.isConnecting = false
             status.lifeLoopState.bpm = 0
+            status.lifeLoopState.isCharging = false
         }
         connectedPeripherals.removeValue(forKey: id)
         txCharacteristics.removeValue(forKey: id)

@@ -11,6 +11,7 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = LoopNotifications()
     var selectedGroupCode: String?
     private var seen: [String: String] = UserDefaults.standard.dictionary(forKey: "notifications.alertStates") as? [String: String] ?? [:]
+    private var notifiedRemoteChargingIDs: Set<String> = []
 
     func configure() {
         let center = UNUserNotificationCenter.current()
@@ -19,7 +20,8 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
         let cancelEmergency = UNNotificationAction(identifier: "CANCEL_EMERGENCY", title: "I’m OK — Cancel Alert", options: [.destructive, .foreground])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "FAMILY_ALERT", actions: [open], intentIdentifiers: []),
-            UNNotificationCategory(identifier: "LOCAL_EMERGENCY_COUNTDOWN", actions: [cancelEmergency], intentIdentifiers: [])
+            UNNotificationCategory(identifier: "LOCAL_EMERGENCY_COUNTDOWN", actions: [cancelEmergency], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "DEVICE_CHARGING", actions: [], intentIdentifiers: [])
         ])
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             if granted && UserDefaults.standard.object(forKey: "profile.notifications") == nil {
@@ -45,6 +47,49 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["lifeloop.local.emergency.countdown"])
         center.removeDeliveredNotifications(withIdentifiers: ["lifeloop.local.emergency.countdown"])
+    }
+
+    nonisolated func postDeviceChargingNotification(deviceID: String, deviceName: String, battery: Int? = nil) {
+        let notificationsEnabled = UserDefaults.standard.object(forKey: "profile.notifications") as? Bool ?? true
+        guard notificationsEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(deviceName) is Charging"
+        if let battery {
+            content.body = "Charging in progress (\(battery)%)."
+        } else {
+            content.body = "Device charging is now in progress."
+        }
+        if UserDefaults.standard.object(forKey: "notifications.sound") as? Bool ?? true {
+            content.sound = .default
+        }
+        content.categoryIdentifier = "DEVICE_CHARGING"
+        let request = UNNotificationRequest(identifier: "lifeloop.charging.\(deviceID)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    nonisolated func clearDeviceChargingNotification(deviceID: String) {
+        let center = UNUserNotificationCenter.current()
+        let identifier = "lifeloop.charging.\(deviceID)"
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+
+    func notifyRemoteChargingDevicesIfNeeded(_ devices: [FamilyDeviceSnapshot], localDeviceIDs: Set<String>) {
+        let activeRemoteIDs = Set(devices.map(\.id)).subtracting(localDeviceIDs)
+        for device in devices where !localDeviceIDs.contains(device.id) {
+            if device.isOnline && device.state == 7 {
+                if notifiedRemoteChargingIDs.insert(device.id).inserted {
+                    postDeviceChargingNotification(deviceID: device.id, deviceName: device.displayName)
+                }
+            } else {
+                notifiedRemoteChargingIDs.remove(device.id)
+                clearDeviceChargingNotification(deviceID: device.id)
+            }
+        }
+        for staleID in notifiedRemoteChargingIDs.subtracting(activeRemoteIDs) {
+            notifiedRemoteChargingIDs.remove(staleID)
+            clearDeviceChargingNotification(deviceID: staleID)
+        }
     }
 
     func receive(_ alerts: [CloudAlert]) {
@@ -83,6 +128,7 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func resetForAccountChange() {
         seen = [:]
+        notifiedRemoteChargingIDs.removeAll()
         UserDefaults.standard.removeObject(forKey: "notifications.alertStates")
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()

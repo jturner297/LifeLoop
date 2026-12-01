@@ -173,8 +173,8 @@ final class FamilyDeviceManager: ObservableObject {
                 guard wasConnected || cloudThinksOnline else { continue }
             }
             let rawState = online ? (status?.lifeLoopState.state ?? 0) : 0
-            let pendingPingWindow = Date().timeIntervalSince(pendingCheckInSentAt[device.id] ?? .distantPast) < 8
-            let currentState = (online && rawState == 0 && activeCheckIns[device.id]?.status == "PENDING" && pendingPingWindow) ? 5 : rawState
+            let isCharging = online && (status?.lifeLoopState.isCharging == true)
+            let currentState = effectiveUploadState(for: device.id, online: online, rawState: rawState, isCharging: isCharging)
             let currentBPM: Float = online ? (status?.lifeLoopState.bpm ?? 0) : 0
             let stateChanged = lastUploadedStates[device.id] != currentState
             let bpmChanged = lastUploadedBPMs[device.id].map { abs(currentBPM - $0) >= 1.0 } ?? true
@@ -202,8 +202,8 @@ final class FamilyDeviceManager: ObservableObject {
                     let longitude = rawLongitude != 0 ? rawLongitude : (existingSnapshot?.longitude ?? 0)
                     let hasValidLocation = sharesLocation && (latitude != 0 || longitude != 0)
                     let latestRawState = isCurrentlyOnline ? (state?.state ?? 0) : 0
-                    let stillInPingWindow = Date().timeIntervalSince(pendingCheckInSentAt[device.id] ?? .distantPast) < 8
-                    let currentDeviceState = (isCurrentlyOnline && latestRawState == 0 && activeCheckIns[device.id]?.status == "PENDING" && stillInPingWindow) ? 5 : latestRawState
+                    let isCurrentlyCharging = isCurrentlyOnline && (state?.isCharging == true)
+                    let currentDeviceState = effectiveUploadState(for: device.id, online: isCurrentlyOnline, rawState: latestRawState, isCharging: isCurrentlyCharging)
                     let liveBPM: Float = isCurrentlyOnline ? (state?.bpm ?? 0) : 0
                     let payload = FamilyTelemetryPayload(
                         groupCode: code,
@@ -223,6 +223,17 @@ final class FamilyDeviceManager: ObservableObject {
                 } catch { syncStatus = error.localizedDescription }
             }
         }
+    }
+
+    private func effectiveUploadState(for deviceID: String, online: Bool, rawState: Int, isCharging: Bool) -> Int {
+        let pendingPingWindow = Date().timeIntervalSince(pendingCheckInSentAt[deviceID] ?? .distantPast) < 8
+        if online && rawState == 0 && activeCheckIns[deviceID]?.status == "PENDING" && pendingPingWindow {
+            return 5
+        }
+        if isCharging && (rawState == 0 || rawState == 6) {
+            return 7
+        }
+        return rawState
     }
 
     func refreshFamilyDevices(force: Bool = true) async {
@@ -281,6 +292,7 @@ final class FamilyDeviceManager: ObservableObject {
                 persistActiveAlert()
             }
             LoopNotifications.shared.receive(alerts)
+            LoopNotifications.shared.notifyRemoteChargingDevicesIfNeeded(fetchedDevices, localDeviceIDs: linkedDeviceIDs)
             if let pending = activeCheckIns.values.first(where: { $0.status == "PENDING" }) {
                 syncStatus = "Check-in pending (requested by \(pending.initiatorName)) — waiting for response..."
             } else {
@@ -354,7 +366,18 @@ final class FamilyDeviceManager: ObservableObject {
     }
 
     func cancelMyOwnEmergency(deviceID: String?, displayName: String) async {
-        guard let id = pendingInput?.alertID ?? activeAlert?.alertID else { return }
+        guard let id = pendingInput?.alertID ?? activeAlert?.alertID else {
+            emergencyError = nil
+            return
+        }
+        let existingStatus = (activeAlert?.id == id ? activeAlert?.status : nil)
+            ?? alerts.first(where: { $0.id == id })?.status
+        if existingStatus == "CANCELED" || existingStatus == "DISPATCHED" {
+            pendingInput = nil
+            emergencyError = nil
+            syncStatus = existingStatus == "CANCELED" ? "Alert canceled before calls" : "Call workflow already started"
+            return
+        }
         do {
             let canceled = try await apiClient.cancelEmergency(alertID: id)
             guard canceled.status == "CANCELED" else {
@@ -367,19 +390,70 @@ final class FamilyDeviceManager: ObservableObject {
             emergencyError = nil
             syncStatus = "Alert canceled before calls"
         } catch {
+            if await reconcileTerminalAlertStatus(alertID: id, error: error, isOwnEmergency: true) {
+                return
+            }
             emergencyError = error.localizedDescription
             syncStatus = "Cancellation not confirmed: " + error.localizedDescription
         }
     }
 
     func cancelAlert(_ alert: CloudAlert) async {
+        guard alert.status == "PENDING" else {
+            syncStatus = alert.status == "CANCELED" ? "Alert already canceled" : "Call workflow already started"
+            return
+        }
         do {
             let updated = try await apiClient.cancelEmergency(alertID: alert.id)
             alerts = alerts.map { $0.id == updated.id ? updated : $0 }
-            if activeAlert?.id == updated.id { activeAlert = updated; persistActiveAlert() }
+            if activeAlert?.id == updated.id {
+                activeAlert = updated
+                persistActiveAlert()
+                if updated.status == "CANCELED" || updated.status == "DISPATCHED" {
+                    pendingInput = nil
+                    emergencyError = nil
+                }
+            }
             syncStatus = "Alert canceled"
             LoopNotifications.shared.receive([updated])
-        } catch { syncStatus = "Cancellation not confirmed: " + error.localizedDescription }
+        } catch {
+            if await reconcileTerminalAlertStatus(alertID: alert.id, error: error, isOwnEmergency: false) {
+                return
+            }
+            syncStatus = "Cancellation not confirmed: " + error.localizedDescription
+        }
+    }
+
+    private func reconcileTerminalAlertStatus(alertID: String, error: Error, isOwnEmergency: Bool) async -> Bool {
+        if let latestAlerts = try? await apiClient.alerts(code: groupCode) {
+            alerts = latestAlerts
+            if let remoteAlert = latestAlerts.first(where: { $0.id == alertID }) {
+                if activeAlert?.id == remoteAlert.id || (isOwnEmergency && pendingInput?.alertID == remoteAlert.id) {
+                    activeAlert = remoteAlert
+                    persistActiveAlert()
+                }
+                if remoteAlert.status == "CANCELED" || remoteAlert.status == "DISPATCHED" {
+                    if isOwnEmergency || activeAlert?.id == remoteAlert.id {
+                        pendingInput = nil
+                        emergencyError = nil
+                    }
+                    syncStatus = remoteAlert.status == "CANCELED" ? "Alert canceled before calls" : "Call workflow already started"
+                    if !isOwnEmergency {
+                        LoopNotifications.shared.receive([remoteAlert])
+                    }
+                    return true
+                }
+            }
+        }
+        if error.localizedDescription.localizedCaseInsensitiveContains("already canceled") {
+            if isOwnEmergency {
+                pendingInput = nil
+                emergencyError = nil
+            }
+            syncStatus = "Alert already canceled"
+            return true
+        }
+        return false
     }
 
     func cancelEmergency(for device: FamilyDeviceSnapshot) async {
@@ -516,9 +590,14 @@ final class FamilyDeviceManager: ObservableObject {
         } else {
             alerts.insert(alert, at: 0)
         }
-        if activeAlert?.id == alert.id || (activeAlert == nil && alert.status == "PENDING") {
+        let isCurrentSession = activeAlert?.id == alert.id || pendingInput?.alertID == alert.id
+        if isCurrentSession || (activeAlert == nil && alert.status == "PENDING") {
             activeAlert = alert
             persistActiveAlert()
+        }
+        if isCurrentSession && (alert.status == "CANCELED" || alert.status == "DISPATCHED") {
+            pendingInput = nil
+            emergencyError = nil
         }
         LoopNotifications.shared.receive([alert])
     }

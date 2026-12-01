@@ -5,6 +5,7 @@ struct LifeLoopState: Equatable {
     var bpm: Float = 0
     var state: Int = 0
     var battery: Int = 100
+    var isCharging: Bool = false
     var latitude: Double = 0
     var longitude: Double = 0
 }
