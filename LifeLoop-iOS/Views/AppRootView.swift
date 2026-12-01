@@ -5,6 +5,7 @@ struct AppRootView: View {
     @AppStorage("account.setupComplete") private var accountSetupComplete = false
     @AppStorage("app.appearance") private var appearanceRaw = AppAppearance.light.rawValue
     @State private var profile = UserProfile()
+    @State private var hasUnlockedSession = false
 
     private var appearance: AppAppearance {
         AppAppearance(rawValue: appearanceRaw) ?? .light
@@ -13,7 +14,14 @@ struct AppRootView: View {
     var body: some View {
         Group {
             if !accountSetupComplete {
-                AccountSetupView { accountSetupComplete = true }
+                AccountSetupView {
+                    accountSetupComplete = true
+                    hasUnlockedSession = true
+                }
+            } else if !hasUnlockedSession {
+                LaunchLoginView {
+                    hasUnlockedSession = true
+                }
             } else if onboarded {
                 ContentView()
             } else {
@@ -23,6 +31,84 @@ struct AppRootView: View {
         .environment(profile)
         .tint(LoopStyle.green)
         .preferredColorScheme(appearance.colorScheme)
+    }
+}
+
+struct LaunchLoginView: View {
+    @Environment(UserProfile.self) private var profile
+    let onUnlock: () -> Void
+    @State private var showAccountSetup = false
+
+    private var displayName: String {
+        let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "LifeLoop User" : trimmed
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image("LifeLoopLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 84, height: 84)
+                        .padding(.top, 24)
+
+                    VStack(spacing: 8) {
+                        Text("LifeLoop")
+                            .font(.largeTitle.bold())
+                        Text(profile.isSignedIn ? "Tap your profile to continue" : "Sign in or continue to your dashboard")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Button(action: onUnlock) {
+                        HStack(spacing: 16) {
+                            ProfileAvatar(name: displayName, size: 56)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(displayName)
+                                    .font(.headline)
+                                    .foregroundStyle(LoopStyle.ink)
+                                Text(profile.isSignedIn ? "\(profile.accountRole.title) · Saved session" : "\(profile.accountRole.title) · Local mode")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(LoopStyle.accent)
+                        }
+                        .loopCard()
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showAccountSetup = true
+                    } label: {
+                        Label(profile.isSignedIn ? "Switch Account / Sign In" : "Sign In or Create Account", systemImage: "person.crop.circle.badge.plus")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(LoopStyle.accent)
+                }
+                .padding(24)
+                .frame(maxWidth: 520)
+            }
+            .loopPage()
+            .task {
+                await profile.refreshFamilies(force: false)
+            }
+            .sheet(isPresented: $showAccountSetup) {
+                AccountSetupView {
+                    showAccountSetup = false
+                    onUnlock()
+                }
+                .environment(profile)
+            }
+        }
     }
 }
 

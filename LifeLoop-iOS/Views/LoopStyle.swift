@@ -61,6 +61,13 @@ enum LoopStyle {
             ? UIColor(red: 0.93, green: 0.97, blue: 0.95, alpha: 1.0)
             : UIColor(red: 0.10, green: 0.16, blue: 0.14, alpha: 1.0)
     })
+
+    static func batteryColor(for battery: Int, isCharging: Bool = false) -> Color {
+        if isCharging { return Color(red: 0.20, green: 0.78, blue: 0.35) }
+        if battery < 20 { return emergencyRed }
+        if battery < 30 { return .orange }
+        return accent
+    }
 }
 
 enum DevMode {

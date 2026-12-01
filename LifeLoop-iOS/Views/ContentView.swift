@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject private var bleMonitor: BLEMonitor
     @Environment(\.openURL) private var openURL
     @AppStorage("app.appearance") private var appearanceRaw = AppAppearance.light.rawValue
+    @AppStorage("guidedSetup.completedAccounts") private var completedGuidedAccountsData = Data()
+    @State private var guidedSetupStep = 0
     @ScaledMetric(relativeTo: .title) private var wearerMetricFontSize: CGFloat = 28
     @State private var gps = LocationManager()
     @StateObject private var timer = EMSTimerManager.shared
@@ -129,6 +131,7 @@ struct ContentView: View {
                 secondaryText: .secondary,
                 teal: LoopStyle.green,
                 warning: .orange,
+                isWearerMode: profile.accountRole == .wearer,
                 onRemove: { removeDevice(device) }
             )
         }
@@ -269,6 +272,9 @@ struct ContentView: View {
                     .accessibilityLabel("Quick Start Guide")
                     Button { tab = 3 } label: { ProfileAvatar(name: profile.name) }
                         .accessibilityLabel("Open profile")
+                }
+                if !hasCompletedGuidedSetup {
+                    guidedSetupCard(isWearer: false)
                 }
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -458,9 +464,109 @@ struct ContentView: View {
         }
     }
 
+    private var guidedSetupAccountKey: String {
+        profile.currentUserID ?? "local"
+    }
+
+    private var hasCompletedGuidedSetup: Bool {
+        let completed = (try? JSONDecoder().decode(Set<String>.self, from: completedGuidedAccountsData)) ?? []
+        return completed.contains(guidedSetupAccountKey)
+    }
+
+    private func markGuidedSetupCompleted() {
+        var completed = (try? JSONDecoder().decode(Set<String>.self, from: completedGuidedAccountsData)) ?? []
+        completed.insert(guidedSetupAccountKey)
+        if let encoded = try? JSONEncoder().encode(completed) {
+            completedGuidedAccountsData = encoded
+        }
+    }
+
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+    }
+
+    @ViewBuilder
+    private func guidedSetupCard(isWearer: Bool) -> some View {
+        let steps: [(title: String, detail: String, actionTitle: String, icon: String)] = isWearer ? [
+            ("Step 1 of 3 · Pair Your Wearable", "Connect your LifeLoop wearable over Bluetooth so we can monitor battery and falls.", "Connect Wearable", "wave.3.right"),
+            ("Step 2 of 3 · Join Your Family", "Enter your family's invitation code so caregivers can see your status and location.", "Join Family Group", "person.2.fill"),
+            ("Step 3 of 3 · You're Ready", "Use the red Call Help (SOS) button anytime in an emergency, or tap I'm OK for check-ins.", "Finish Setup", "checkmark.circle.fill")
+        ] : [
+            ("Step 1 of 3 · Set Up Your Family", "Create a family group or join an existing one with an invitation code.", "Go to Groups", "person.2.fill"),
+            ("Step 2 of 3 · Add Emergency Contacts", "Inside your family group, add the people who should receive emergency calls.", "Open Groups", "phone.fill"),
+            ("Step 3 of 3 · Pair a Wearable (Optional)", "If you have a LifeLoop wearable nearby, pair it from the Devices tab.", "Finish Setup", "checkmark.circle.fill")
+        ]
+        let current = steps[min(guidedSetupStep, steps.count - 1)]
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Guided Setup", systemImage: "sparkles")
+                    .font(.caption.bold())
+                    .foregroundStyle(LoopStyle.accent)
+                Spacer()
+                Button("Skip") {
+                    markGuidedSetupCompleted()
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            }
+
+            Text(current.title)
+                .font(.headline)
+            Text(current.detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button {
+                    if isWearer {
+                        switch guidedSetupStep {
+                        case 0:
+                            addDevice = true
+                            guidedSetupStep = 1
+                        case 1:
+                            showWearerFamilySheet = true
+                            guidedSetupStep = 2
+                        default:
+                            markGuidedSetupCompleted()
+                        }
+                    } else {
+                        switch guidedSetupStep {
+                        case 0:
+                            tab = 2
+                            guidedSetupStep = 1
+                        case 1:
+                            tab = 2
+                            guidedSetupStep = 2
+                        default:
+                            markGuidedSetupCompleted()
+                        }
+                    }
+                } label: {
+                    Label(current.actionTitle, systemImage: current.icon)
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(LoopStyle.green)
+                .foregroundStyle(LoopStyle.darkInk)
+
+                if guidedSetupStep < steps.count - 1 {
+                    Button("Next") {
+                        guidedSetupStep += 1
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(LoopStyle.accent)
+                }
+            }
+        }
+        .loopCard()
+        .overlay(
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(LoopStyle.green.opacity(0.6), lineWidth: 1.5)
+        )
     }
 
     private func sendEmergency() {
@@ -612,6 +718,10 @@ struct ContentView: View {
                     }
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("Settings and account")
+                }
+
+                if !hasCompletedGuidedSetup {
+                    guidedSetupCard(isWearer: true)
                 }
 
                 if bleMonitor.isBluetoothUnavailable {
@@ -869,6 +979,7 @@ struct ContentView: View {
             }
 
             // Large Battery & Heart Rate Display
+            let batColor = LoopStyle.batteryColor(for: battery, isCharging: isCharging)
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(
@@ -876,13 +987,13 @@ struct ContentView: View {
                         systemImage: isCharging ? "battery.100.bolt" : (battery <= 10 ? "battery.0" : battery <= 25 ? "battery.25" : battery <= 75 ? "battery.75" : "battery.100")
                     )
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isCharging ? LoopStyle.accent : (isLowBattery ? LoopStyle.emergencyRed : LoopStyle.accent))
+                        .foregroundStyle(batColor)
                     Text(hasBattery ? "\(battery)%" : "—")
                         .font(.system(size: wearerMetricFontSize, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
-                        .foregroundStyle(isLowBattery && !isCharging ? LoopStyle.emergencyRed : (isConnected ? LoopStyle.ink : .secondary))
+                        .foregroundStyle(isConnected ? (battery < 30 && !isCharging ? batColor : LoopStyle.ink) : .secondary)
                     if isCharging {
                         Text("Charging in progress")
                             .font(.caption2.weight(.semibold))
@@ -976,6 +1087,7 @@ struct DeviceProfileSheet: View {
     let secondaryText: Color
     let teal: Color
     let warning: Color
+    let isWearerMode: Bool
     let onRemove: () -> Void
 
     init(
@@ -988,6 +1100,7 @@ struct DeviceProfileSheet: View {
         secondaryText: Color,
         teal: Color,
         warning: Color,
+        isWearerMode: Bool = false,
         onRemove: @escaping () -> Void
     ) {
         self.device = device
@@ -999,6 +1112,7 @@ struct DeviceProfileSheet: View {
         self.secondaryText = secondaryText
         self.teal = teal
         self.warning = warning
+        self.isWearerMode = isWearerMode
         self.onRemove = onRemove
         _deviceName = State(initialValue: device.name)
     }
@@ -1018,32 +1132,34 @@ struct DeviceProfileSheet: View {
                     .listRowBackground(surface)
                 }
 
-                Section("Connection") {
-                    HStack {
-                        Circle()
-                            .fill(statusColor)
-                            .frame(width: 10, height: 10)
-                        Text(statusText)
-                            .foregroundStyle(primaryText)
-                        Spacer()
-                    }
-                    .listRowBackground(surface)
+                if !isWearerMode {
+                    Section("Connection") {
+                        HStack {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 10, height: 10)
+                            Text(statusText)
+                                .foregroundStyle(primaryText)
+                            Spacer()
+                        }
+                        .listRowBackground(surface)
 
-                    Button(action: toggleConnection) {
-                        Label(connectionButtonTitle, systemImage: connectionButtonImage)
-                    }
-                    .disabled(status.isConnecting)
-                    .listRowBackground(surface)
+                        Button(action: toggleConnection) {
+                            Label(connectionButtonTitle, systemImage: connectionButtonImage)
+                        }
+                        .disabled(status.isConnecting)
+                        .listRowBackground(surface)
 
-                    Button(action: toggleSleepWake) {
-                        Label(
-                            isSleeping ? "Wake Up Device" : "Put Device to Sleep",
-                            systemImage: isSleeping ? "sun.max.fill" : "moon.zzz.fill"
-                        )
+                        Button(action: toggleSleepWake) {
+                            Label(
+                                isSleeping ? "Wake Up Device" : "Put Device to Sleep",
+                                systemImage: isSleeping ? "sun.max.fill" : "moon.zzz.fill"
+                            )
+                        }
+                        .foregroundStyle(isSleeping ? teal : .indigo)
+                        .disabled(!status.isConnected)
+                        .listRowBackground(surface)
                     }
-                    .foregroundStyle(isSleeping ? teal : .indigo)
-                    .disabled(!status.isConnected)
-                    .listRowBackground(surface)
                 }
 
                 Section("Location") {
@@ -1070,49 +1186,51 @@ struct DeviceProfileSheet: View {
                     }
                 }
 
-                Section("Device information") {
-                    telemetryRow(title: "Battery", value: status.lastUpdated == nil ? "—" : "\(status.lifeLoopState.battery)%\(isCharging ? " (Charging ⚡︎)" : "")")
-                    telemetryRow(title: "BPM", value: bpmText)
-                    if isDevModeEnabled {
-                        telemetryRow(title: "State", value: stateDescription)
-                        telemetryRow(title: "Latitude", value: coordinateText(effectiveLatitude))
-                        telemetryRow(title: "Longitude", value: coordinateText(effectiveLongitude))
+                if !isWearerMode {
+                    Section("Device information") {
+                        telemetryRow(title: "Battery", value: status.lastUpdated == nil ? "—" : "\(status.lifeLoopState.battery)%\(isCharging ? " (Charging ⚡︎)" : "")")
+                        telemetryRow(title: "BPM", value: bpmText)
+                        if isDevModeEnabled {
+                            telemetryRow(title: "State", value: stateDescription)
+                            telemetryRow(title: "Latitude", value: coordinateText(effectiveLatitude))
+                            telemetryRow(title: "Longitude", value: coordinateText(effectiveLongitude))
+                        }
+                        telemetryRow(title: "Last Update", value: lastUpdatedText)
                     }
-                    telemetryRow(title: "Last Update", value: lastUpdatedText)
-                }
 
-                Section("Raw Payload") {
-                    Text(status.lastPayload.isEmpty ? "No BLE data received yet" : status.lastPayload)
-                        .font(.system(size: 12, weight: .regular, design: .monospaced))
-                        .foregroundStyle(status.lastPayload.isEmpty ? secondaryText : primaryText)
-                        .textSelection(.enabled)
-                        .listRowBackground(surface)
-                }
+                    Section("Raw Payload") {
+                        Text(status.lastPayload.isEmpty ? "No BLE data received yet" : status.lastPayload)
+                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .foregroundStyle(status.lastPayload.isEmpty ? secondaryText : primaryText)
+                            .textSelection(.enabled)
+                            .listRowBackground(surface)
+                    }
 
-                Section {
-                    DisclosureGroup(isExpanded: $isLogExpanded) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if bleMonitor.connectionLog.isEmpty {
-                                Text("No connection events yet")
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundStyle(secondaryText)
-                            } else {
-                                ForEach(bleMonitor.connectionLog, id: \.self) { entry in
-                                    Text(entry)
-                                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    Section {
+                        DisclosureGroup(isExpanded: $isLogExpanded) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if bleMonitor.connectionLog.isEmpty {
+                                    Text("No connection events yet")
+                                        .font(.system(size: 12, weight: .regular))
                                         .foregroundStyle(secondaryText)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                } else {
+                                    ForEach(bleMonitor.connectionLog, id: \.self) { entry in
+                                        Text(entry)
+                                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                            .foregroundStyle(secondaryText)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
                                 }
                             }
+                            .padding(.top, 8)
+                        } label: {
+                            Text("Connection Log")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(primaryText)
                         }
-                        .padding(.top, 8)
-                    } label: {
-                        Text("Connection Log")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(primaryText)
+                        .tint(teal)
+                        .listRowBackground(surface)
                     }
-                    .tint(teal)
-                    .listRowBackground(surface)
                 }
 
                 Section {

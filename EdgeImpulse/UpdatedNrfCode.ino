@@ -29,7 +29,7 @@ bool ledRedState = true;
 const float CONVERT_G_TO_MS2 = 9.81f;
 
 const char* FALL_LABEL = "NewFall";        
-const float FALL_PROB_THRESHOLD = 0.85f;   
+const float FALL_PROB_THRESHOLD = 0.90f;   
 const float IMPACT_GATE_MS2 = 35.0f;       
 
 const float MOTION_DEV_MS2 = 3.0f;         
