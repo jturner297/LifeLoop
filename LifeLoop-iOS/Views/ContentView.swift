@@ -44,7 +44,7 @@ struct ContentView: View {
             } else {
                 TabView(selection: $tab) {
                     NavigationStack { home }
-                        .tabItem { Label { Text("Home") } icon: { Image(uiImage: LifeLoopBrand.tabIcon).renderingMode(.original) } }.tag(0)
+                        .tabItem { Label("Home", systemImage: "house") }.tag(0)
                     NavigationStack { devices }
                         .tabItem { Label("Devices", systemImage: "wave.3.right") }.tag(1)
                     NavigationStack { GroupsView() }
