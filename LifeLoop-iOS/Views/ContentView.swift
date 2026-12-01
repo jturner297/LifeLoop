@@ -213,11 +213,21 @@ struct ContentView: View {
                 }
                 // A confirmed cancellation from every notified group ends the local warning.
                 if !emergencyRecipients.isEmpty,
-                   emergencyRecipients.allSatisfy({ $0.activeAlert?.status == "CANCELED" }),
-                   timer.isActive || timer.isAlertTriggered {
-                    emergencyTask = nil
-                    bleMonitor.sendCancelCommand()
-                    timer.cancelCountdown()
+                   emergencyRecipients.allSatisfy({ $0.activeAlert?.status == "CANCELED" }) {
+                    if timer.isActive || timer.isAlertTriggered {
+                        emergencyTask = nil
+                        cancellationMessage = ""
+                        showCancellationAlert = false
+                        emergencyRecipients = []
+                        emergencyDeviceID = nil
+                        bleMonitor.sendCancelCommand()
+                        timer.cancelCountdown()
+                    } else if !cancellationMessage.isEmpty {
+                        cancellationMessage = ""
+                        showCancellationAlert = false
+                        emergencyRecipients = []
+                        emergencyDeviceID = nil
+                    }
                 }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
@@ -327,18 +337,23 @@ struct ContentView: View {
         ForEach(matchingDevices) { device in
             let status = bleMonitor.deviceStatuses[device.id]
             let isSleeping = status?.lifeLoopState.state == 6
+            let isCharging = status?.isConnected == true && (status?.lifeLoopState.isCharging == true || status?.lifeLoopState.state == 7)
             Button { selectedDevice = device } label: {
                 HStack(spacing: 16) {
-                    Image(systemName: isSleeping ? "moon.zzz.fill" : "wave.3.right")
-                        .font(.title2).foregroundStyle(isSleeping ? .indigo : LoopStyle.green)
+                    Image(systemName: isCharging ? "battery.100.bolt" : (isSleeping ? "moon.zzz.fill" : "wave.3.right"))
+                        .font(.title2).foregroundStyle(isSleeping && !isCharging ? .indigo : LoopStyle.green)
                         .frame(width: 64, height: 72)
                         .background(LoopStyle.mint, in: RoundedRectangle(cornerRadius: 16))
                     VStack(alignment: .leading, spacing: 6) {
                         Text(status?.name ?? device.name).font(.headline)
                         Text(status?.isConnected == true ? (isSleeping ? "Sleeping" : "\(Int(status?.lifeLoopState.bpm ?? 0)) bpm") : "—").font(.subheadline)
-                        Text(status?.isConnected == true ? (isSleeping ? "Connected · Sleep Mode" : "Connected") : status?.isConnecting == true ? "Connecting…" : "Offline")
-                            .font(.caption).foregroundStyle(isSleeping ? .indigo : .secondary)
-                        if let status, status.isConnected, status.lifeLoopState.battery <= 10 {
+                        Text(status?.isConnected == true ? (isCharging ? (isSleeping ? "Connected · Sleep Mode · Charging" : "Connected · Charging in progress") : (isSleeping ? "Connected · Sleep Mode" : "Connected")) : status?.isConnecting == true ? "Connecting…" : "Offline")
+                            .font(.caption).foregroundStyle(isCharging ? LoopStyle.green : (isSleeping ? .indigo : .secondary))
+                        if let status, status.isConnected, isCharging {
+                            Label("Charging in progress · \(status.lifeLoopState.battery)%", systemImage: "battery.100.bolt")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(LoopStyle.green)
+                        } else if let status, status.isConnected, status.lifeLoopState.battery <= 10 {
                             Label("Battery low · \(status.lifeLoopState.battery)%", systemImage: "battery.0").font(.caption).foregroundStyle(.red)
                         }
                     }
@@ -506,8 +521,11 @@ struct ContentView: View {
                 showCancellationAlert = true
             } else {
                 cancellationMessage = ""
+                showCancellationAlert = false
                 emergencyDeliveryTitle = ""
                 emergencyDeliveryMessage = ""
+                emergencyRecipients = []
+                emergencyDeviceID = nil
             }
             isClosingEmergency = false
         }
@@ -738,6 +756,7 @@ struct ContentView: View {
         let isCheckInPending = deviceState == 5
         let isEmergency = deviceState == 4
         let isRecovering = deviceState == 3
+        let isCharging = isConnected && (status?.lifeLoopState.isCharging == true || deviceState == 7)
         let battery = status?.lifeLoopState.battery ?? 100
         let hasBattery = status?.lastUpdated != nil
         let isLowBattery = hasBattery && battery <= 20
@@ -747,6 +766,7 @@ struct ContentView: View {
             if isConnected {
                 if isEmergency { return LoopStyle.emergencyRed }
                 if isCheckInPending || isRecovering { return .orange }
+                if isCharging { return LoopStyle.accent }
                 if isSleeping { return .indigo }
                 return LoopStyle.accent
             }
@@ -758,6 +778,8 @@ struct ContentView: View {
                 if isEmergency { return "Emergency Active" }
                 if isCheckInPending { return "Check-In Ping Active" }
                 if isRecovering { return "Recovering" }
+                if isCharging && isSleeping { return "Watch Off · Charging (\(battery)%)" }
+                if isCharging { return "Charging in Progress · \(battery)%" }
                 if isSleeping { return "Watch Off (Sleep Mode)" }
                 return "Watch On · Connected"
             }
@@ -775,7 +797,7 @@ struct ContentView: View {
                             .frame(width: 10, height: 10)
                         Text(statusSummary)
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(isConnected && (isSleeping || isEmergency || isCheckInPending) ? dotColor : .secondary)
+                            .foregroundStyle(isConnected && (isCharging || isSleeping || isEmergency || isCheckInPending) ? dotColor : .secondary)
                     }
                 }
                 Spacer()
@@ -791,6 +813,15 @@ struct ContentView: View {
                 .accessibilityLabel("Device settings")
             }
 
+            if isCharging {
+                Label("Watch is charging (\(battery)%) — charging in progress.", systemImage: "bolt.batteryblock.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(LoopStyle.accent)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LoopStyle.mint, in: RoundedRectangle(cornerRadius: 12))
+            }
+
             if isConnected && isSleeping {
                 Label("Fall detection is paused while Sleep Mode is on.", systemImage: "moon.zzz.fill")
                     .font(.footnote.weight(.medium))
@@ -800,7 +831,7 @@ struct ContentView: View {
                     .background(Color.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
             }
 
-            if isLowBattery {
+            if isLowBattery && !isCharging {
                 Label("Watch battery is low (\(battery)%) — please charge soon.", systemImage: "battery.25")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(LoopStyle.emergencyRed)
@@ -826,16 +857,23 @@ struct ContentView: View {
             // Large Battery & Heart Rate Display
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Battery", systemImage: battery <= 10 ? "battery.0" : battery <= 25 ? "battery.25" : battery <= 75 ? "battery.75" : "battery.100")
+                    Label(
+                        isCharging ? "Battery · Charging" : "Battery",
+                        systemImage: isCharging ? "battery.100.bolt" : (battery <= 10 ? "battery.0" : battery <= 25 ? "battery.25" : battery <= 75 ? "battery.75" : "battery.100")
+                    )
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isLowBattery ? LoopStyle.emergencyRed : LoopStyle.accent)
+                        .foregroundStyle(isCharging ? LoopStyle.accent : (isLowBattery ? LoopStyle.emergencyRed : LoopStyle.accent))
                     Text(hasBattery ? "\(battery)%" : "—")
                         .font(.system(size: wearerMetricFontSize, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
-                        .foregroundStyle(isLowBattery ? LoopStyle.emergencyRed : (isConnected ? LoopStyle.ink : .secondary))
-                    if !isConnected && hasBattery {
+                        .foregroundStyle(isLowBattery && !isCharging ? LoopStyle.emergencyRed : (isConnected ? LoopStyle.ink : .secondary))
+                    if isCharging {
+                        Text("Charging in progress")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(LoopStyle.accent)
+                    } else if !isConnected && hasBattery {
                         Text("Last known")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -1019,7 +1057,7 @@ struct DeviceProfileSheet: View {
                 }
 
                 Section("Device information") {
-                    telemetryRow(title: "Battery", value: status.lastUpdated == nil ? "—" : "\(status.lifeLoopState.battery)%")
+                    telemetryRow(title: "Battery", value: status.lastUpdated == nil ? "—" : "\(status.lifeLoopState.battery)%\(isCharging ? " (Charging ⚡︎)" : "")")
                     telemetryRow(title: "BPM", value: bpmText)
                     if isDevModeEnabled {
                         telemetryRow(title: "State", value: stateDescription)
@@ -1112,6 +1150,8 @@ struct DeviceProfileSheet: View {
     private var statusText: String {
         if status.isConnecting { return "Connecting" }
         if status.isConnected {
+            if isCharging && isSleeping { return "Connected · Sleep Mode · Charging" }
+            if isCharging { return "Connected · Charging" }
             return isSleeping ? "Connected · Sleep Mode" : "Connected"
         }
         return "Offline"
@@ -1121,15 +1161,25 @@ struct DeviceProfileSheet: View {
         status.lifeLoopState.state == 6
     }
 
+    private var isCharging: Bool {
+        status.isConnected && (status.lifeLoopState.isCharging || status.lifeLoopState.state == 7)
+    }
+
     private var stateDescription: String {
+        let base: String
         switch status.lifeLoopState.state {
-        case 0: return "0 (Normal)"
-        case 3: return "3 (Recovering)"
-        case 4: return "4 (Emergency)"
-        case 5: return "5 (Check-In Ping)"
-        case 6: return "6 (Sleep Mode)"
-        default: return "\(status.lifeLoopState.state)"
+        case 0: base = "0 (Normal)"
+        case 3: base = "3 (Recovering)"
+        case 4: base = "4 (Emergency)"
+        case 5: base = "5 (Check-In Ping)"
+        case 6: base = "6 (Sleep Mode)"
+        case 7: base = "7 (Charging)"
+        default: base = "\(status.lifeLoopState.state)"
         }
+        if isCharging && status.lifeLoopState.state != 7 {
+            return "\(base) · Charging"
+        }
+        return base
     }
 
     private var statusColor: Color {

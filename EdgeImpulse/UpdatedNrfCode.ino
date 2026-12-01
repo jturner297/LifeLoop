@@ -40,6 +40,8 @@ unsigned long activeSamples = 0;
 
 const unsigned long OBSERVATION_WINDOW     = 4000; 
 const unsigned long CANCEL_HOLD_TIME       = 2000; 
+const unsigned long SOS_HOLD_TIME          = 3000; 
+const unsigned long POWER_OFF_HOLD_TIME    = 10000; 
 
 // Added Ping (5) and Sleeping (6) to the state machine
 enum FallDetection { Normal = 0, Recovering = 3, Emergency = 4, Ping = 5, Sleeping = 6 };
@@ -48,6 +50,7 @@ FallDetection fallState = Normal;
 unsigned long observationStartTime = 0;
 unsigned long lastBlinkTime = 0;
 unsigned long buttonPressStartTime = 0; 
+bool buttonActionHandled = false;
 unsigned long lastMpuReadTime = 0;
 const unsigned long MPU_READ_INTERVAL = 10; 
 
@@ -75,6 +78,14 @@ int getBatteryPercentage() {
   return constrain(pct, 0, 100);
 #else
   return 100;
+#endif
+}
+
+bool isDeviceCharging() {
+#if defined(NRF_POWER)
+  return (NRF_POWER->USBREGSTATUS & 1UL) != 0;
+#else
+  return false;
 #endif
 }
 
@@ -179,9 +190,35 @@ void resetHR() {
   for (int i = 0; i < BPM_BUFFER_SIZE; i++) bpmBuffer[i] = 0;
 }
 
+void enterSleepMode() {
+  fallState = Sleeping;
+  buttonPressStartTime = 0;
+  imuBufferIndex = 0;
+  resetHR();
+  particleSensor.shutDown();
+  noTone(BUZZER_PIN);
+  digitalWrite(LED_RED, HIGH);
+  digitalWrite(LED_GREEN, HIGH);
+  digitalWrite(LED_BLUE, HIGH);
+}
+
+void wakeFromSleep() {
+  particleSensor.wakeUp();
+  resetHR();
+  fallState = Normal;
+  buttonPressStartTime = 0;
+  imuBufferIndex = 0;
+  ledRedState = true;
+  noTone(BUZZER_PIN);
+  digitalWrite(LED_BLUE, LOW);
+  digitalWrite(LED_RED, HIGH);
+  digitalWrite(LED_GREEN, HIGH);
+}
+
 // ── Edge Filtering Variables ──────────────────────────────────────────────────
 float lastSentBPM = -100.0;
 FallDetection lastSentFallState = Normal;
+bool lastSentCharging = false;
 unsigned long lastKeepAliveTime = 0;
 const unsigned long KEEP_ALIVE_INTERVAL = 3000;
 
@@ -328,16 +365,26 @@ void loop() {
         noTone(BUZZER_PIN);   
         ledRedState = true;
         if (digitalRead(BUTTON_PIN) == LOW) {
-          if (buttonPressStartTime == 0) {
-            buttonPressStartTime = now;
-          } else if (now - buttonPressStartTime >= 3000) {
-            fallState = Emergency;
-            buttonPressStartTime = 0;
-            imuBufferIndex = 0;
+          if (!buttonActionHandled) {
+            if (buttonPressStartTime == 0) {
+              buttonPressStartTime = now;
+            } else if (now - buttonPressStartTime >= POWER_OFF_HOLD_TIME) {
+              enterSleepMode();
+              buttonActionHandled = true;
+            }
           }
         } else {
+          if (!buttonActionHandled && buttonPressStartTime > 0) {
+            unsigned long heldMs = now - buttonPressStartTime;
+            if (heldMs >= SOS_HOLD_TIME) {
+              fallState = Emergency;
+              imuBufferIndex = 0;
+            }
+          }
           buttonPressStartTime = 0;
+          buttonActionHandled = false;
         }
+        if (fallState != Normal) break;
         
         imuBuffer[imuBufferIndex++] = myIMU.readFloatAccelX() * CONVERT_G_TO_MS2;
         imuBuffer[imuBufferIndex++] = myIMU.readFloatAccelY() * CONVERT_G_TO_MS2;
@@ -401,15 +448,19 @@ void loop() {
         }
 
         if (digitalRead(BUTTON_PIN) == LOW) {
-          if (buttonPressStartTime == 0) {
-            buttonPressStartTime = now; 
-          } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
-            fallState = Normal; 
-            buttonPressStartTime = 0;
-            imuBufferIndex = 0; 
+          if (!buttonActionHandled) {
+            if (buttonPressStartTime == 0) {
+              buttonPressStartTime = now; 
+            } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
+              fallState = Normal; 
+              buttonPressStartTime = 0;
+              imuBufferIndex = 0; 
+              buttonActionHandled = true;
+            }
           }
         } else {
           buttonPressStartTime = 0; 
+          buttonActionHandled = false;
           
           if (now - observationStartTime >= OBSERVATION_WINDOW) {
             float activeFrac = recoverySamples ? (float)activeSamples / recoverySamples : 0;
@@ -441,15 +492,19 @@ void loop() {
         }
         
         if (digitalRead(BUTTON_PIN) == LOW) {
-          if (buttonPressStartTime == 0) {
-            buttonPressStartTime = now; 
-          } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
-            fallState = Normal; 
-            buttonPressStartTime = 0;
-            imuBufferIndex = 0; 
+          if (!buttonActionHandled) {
+            if (buttonPressStartTime == 0) {
+              buttonPressStartTime = now; 
+            } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
+              fallState = Normal; 
+              buttonPressStartTime = 0;
+              imuBufferIndex = 0; 
+              buttonActionHandled = true;
+            }
           }
         } else {
           buttonPressStartTime = 0; 
+          buttonActionHandled = false;
         }
         break;
 
@@ -472,18 +527,22 @@ void loop() {
         }
         
         if (digitalRead(BUTTON_PIN) == LOW) {
-          if (buttonPressStartTime == 0) {
-            buttonPressStartTime = now; 
-          } else if (now - buttonPressStartTime >= 500) { 
-            fallState = Normal; 
-            buttonPressStartTime = 0;
-            imuBufferIndex = 0;
-            ledRedState = true;
-            noTone(BUZZER_PIN);
-            digitalWrite(LED_BLUE, LOW);
+          if (!buttonActionHandled) {
+            if (buttonPressStartTime == 0) {
+              buttonPressStartTime = now; 
+            } else if (now - buttonPressStartTime >= 500) { 
+              fallState = Normal; 
+              buttonPressStartTime = 0;
+              imuBufferIndex = 0;
+              ledRedState = true;
+              noTone(BUZZER_PIN);
+              digitalWrite(LED_BLUE, LOW);
+              buttonActionHandled = true;
+            }
           }
         } else {
           buttonPressStartTime = 0; 
+          buttonActionHandled = false;
         }
         break;
 
@@ -492,6 +551,19 @@ void loop() {
         digitalWrite(LED_GREEN, HIGH);
         digitalWrite(LED_BLUE, HIGH);
         noTone(BUZZER_PIN);
+        if (digitalRead(BUTTON_PIN) == LOW) {
+          if (!buttonActionHandled) {
+            if (buttonPressStartTime == 0) {
+              buttonPressStartTime = now;
+            } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
+              wakeFromSleep();
+              buttonActionHandled = true;
+            }
+          }
+        } else {
+          buttonPressStartTime = 0;
+          buttonActionHandled = false;
+        }
         break;
     }
   }
@@ -513,6 +585,7 @@ void loop() {
       }
       fallState = Normal;
       buttonPressStartTime = 0;
+      buttonActionHandled = false;
       imuBufferIndex = 0;
       ledRedState = true;
       noTone(BUZZER_PIN);
@@ -525,6 +598,7 @@ void loop() {
       }
       fallState = Emergency;
       buttonPressStartTime = 0;
+      buttonActionHandled = false;
       imuBufferIndex = 0;
       ledRedState = false;
       lastBlinkTime = now;
@@ -539,6 +613,7 @@ void loop() {
       fallState = Ping;
       lastSentFallState = Normal;
       buttonPressStartTime = 0;
+      buttonActionHandled = false;
       ledRedState = false;
       lastBlinkTime = now;
       digitalWrite(LED_RED, HIGH);
@@ -546,41 +621,29 @@ void loop() {
       digitalWrite(LED_BLUE, LOW);
       tone(BUZZER_PIN, 2000);
     } else if (command == "SLEEP") {
-      fallState = Sleeping;
-      buttonPressStartTime = 0;
-      imuBufferIndex = 0;
-      resetHR();
-      particleSensor.shutDown();
-      noTone(BUZZER_PIN);
-      digitalWrite(LED_RED, HIGH);
-      digitalWrite(LED_GREEN, HIGH);
-      digitalWrite(LED_BLUE, HIGH);
+      enterSleepMode();
+      buttonActionHandled = false;
     } else if (command == "WAKE") {
-      particleSensor.wakeUp();
-      resetHR();
-      fallState = Normal;
-      buttonPressStartTime = 0;
-      imuBufferIndex = 0;
-      ledRedState = true;
-      noTone(BUZZER_PIN);
-      digitalWrite(LED_BLUE, LOW);
-      digitalWrite(LED_RED, HIGH);
-      digitalWrite(LED_GREEN, HIGH);
+      wakeFromSleep();
+      buttonActionHandled = false;
     }
   }
 
   // 4. Edge-Filtered BLE Transmission
+  bool currentCharging = isDeviceCharging();
   bool stateChanged = (fallState != lastSentFallState);
   bool bpmChanged = (abs(currentBPM - lastSentBPM) >= 1.0);
+  bool chargingChanged = (currentCharging != lastSentCharging);
   bool keepAlive = (now - lastKeepAliveTime >= KEEP_ALIVE_INTERVAL);
 
-  if (stateChanged || bpmChanged || keepAlive) {
+  if (stateChanged || bpmChanged || chargingChanged || keepAlive) {
     lastKeepAliveTime = now;
     lastSentFallState = fallState;
     lastSentBPM = currentBPM;
+    lastSentCharging = currentCharging;
     
     char msg[48];
-    snprintf(msg, sizeof(msg), "BPM:%.1f|State:%d|Bat:%d\n", currentBPM, fallState, getBatteryPercentage());
+    snprintf(msg, sizeof(msg), "BPM:%.1f|State:%d|Bat:%d|Chg:%d\n", currentBPM, fallState, getBatteryPercentage(), currentCharging ? 1 : 0);
 
     if (central && txCharacteristic.subscribed()) {
       txCharacteristic.writeValue(msg);

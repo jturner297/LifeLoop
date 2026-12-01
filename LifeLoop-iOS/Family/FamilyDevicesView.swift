@@ -252,6 +252,13 @@ struct GroupSharingView: View {
     }
 }
 
+fileprivate func isFamilyDeviceCharging(_ member: FamilyDeviceSnapshot, bleMonitor: BLEMonitor, isOnline: Bool) -> Bool {
+    if let localStatus = bleMonitor.deviceStatuses[member.id], localStatus.isConnected {
+        return localStatus.lifeLoopState.isCharging || localStatus.lifeLoopState.state == 7
+    }
+    return isOnline && member.state == 7
+}
+
 struct MemberListSection: View {
     @EnvironmentObject private var bleMonitor: BLEMonitor
     @ObservedObject var manager: FamilyDeviceManager
@@ -299,7 +306,16 @@ struct MemberListSection: View {
                 let online = isDeviceOnline(member)
                 let bpm = latestBPM(for: member)
                 let state = effectiveState(for: member)
+                let charging = isFamilyDeviceCharging(member, bleMonitor: bleMonitor, isOnline: online)
                 let bpmLabel = (online && bpm > 0) ? "\(Int(bpm.rounded())) bpm" : "— bpm"
+                let stateLabel: String = {
+                    if state == 4 || state == 3 { return "Needs attention" }
+                    if state == 5 { return "Check-in pending" }
+                    if charging { return "Charging in progress ⚡︎" }
+                    if state == 6 { return "Sleep Mode" }
+                    if state == 0 { return "Normal" }
+                    return "Needs attention"
+                }()
                 HStack(spacing: 12) {
                     NavigationLink {
                         MemberInfoView(memberID: member.id, manager: manager)
@@ -309,7 +325,7 @@ struct MemberListSection: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(member.ownerName.isEmpty ? member.displayName : member.ownerName).font(.headline)
                                 Text(member.displayName).font(.caption).foregroundStyle(.secondary)
-                                Text(online ? "\(bpmLabel) · \(state == 0 ? "Normal" : state == 5 ? "Check-in pending" : "Needs attention")" : "Offline")
+                                Text(online ? "\(bpmLabel) · \(stateLabel)" : "Offline")
                                     .font(.subheadline).foregroundStyle(online ? LoopStyle.green : .secondary)
                             }
                             Spacer()
@@ -426,6 +442,7 @@ struct MemberInfoView: View {
                 let online = isDeviceOnline(member)
                 let bpm = latestBPM(for: member)
                 let state = effectiveState(for: member)
+                let charging = isFamilyDeviceCharging(member, bleMonitor: bleMonitor, isOnline: online)
                 let addressText = streetAddressText(for: member)
                 VStack(alignment: .leading, spacing: 24) {
                     ProfileAvatar(name: member.ownerName, size: 100)
@@ -440,6 +457,27 @@ struct MemberInfoView: View {
                     HStack {
                         metric((online && bpm > 0) ? "\(Int(bpm.rounded())) bpm" : "—", title: "Heart rate")
                         metric(online ? "Online" : "Offline", title: "Connection")
+                    }
+
+                    if charging {
+                        HStack(spacing: 12) {
+                            Image(systemName: "battery.100.bolt")
+                                .font(.title2)
+                                .foregroundStyle(LoopStyle.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Device is Charging")
+                                    .font(.headline)
+                                Text("Charging is currently in progress.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .loopCard()
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22)
+                                .stroke(LoopStyle.green.opacity(0.45), lineWidth: 1.5)
+                        )
                     }
                     
                     // NEW CHECK-IN BUTTON
@@ -497,7 +535,7 @@ struct MemberInfoView: View {
                     MemberMap(name: member.displayName, latitude: member.latitude, longitude: member.longitude, shared: member.isLocationShared)
                     Text("Latest update").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(state == 4 ? "EMERGENCY" : state == 5 ? "CHECK-IN PING ACTIVE" : state == 6 ? "Sleep Mode" : state == 2 ? "FALL DETECTED" : state == 0 ? "Normal" : "Device state \(state)").font(.headline)
+                        Text(state == 4 ? "EMERGENCY" : state == 5 ? "CHECK-IN PING ACTIVE" : (state == 7 || charging) ? "Charging in Progress ⚡︎" : state == 6 ? "Sleep Mode" : state == 2 ? "FALL DETECTED" : state == 0 ? "Normal" : "Device state \(state)").font(.headline)
                         if let updated = member.lastUpdated {
                             Text(updated, format: .dateTime.month().day().year().hour().minute()).foregroundStyle(.secondary)
                         } else { Text("No update received").foregroundStyle(.secondary) }
