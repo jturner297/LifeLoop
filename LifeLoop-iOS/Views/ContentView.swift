@@ -99,24 +99,24 @@ struct ContentView: View {
             .environmentObject(bleMonitor)
         }
         .confirmationDialog(
-            "Turn Watch Off (Sleep Mode)?",
+            "Turn Wearable Off (Sleep Mode)?",
             isPresented: Binding(
                 get: { devicePendingSleep != nil },
                 set: { if !$0 { devicePendingSleep = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Turn Watch Off", role: .destructive) {
+            Button("Turn Wearable Off", role: .destructive) {
                 if let device = devicePendingSleep {
                     bleMonitor.sendSleepCommand(deviceID: device.id)
                 }
                 devicePendingSleep = nil
             }
-            Button("Keep Watch On", role: .cancel) {
+            Button("Keep Wearable On", role: .cancel) {
                 devicePendingSleep = nil
             }
         } message: {
-            Text("Fall detection and heart rate monitoring will pause until you turn the watch back on.")
+            Text("Fall detection and heart rate monitoring will pause until you turn the wearable back on.")
         }
         .sheet(item: $selectedDevice) { device in
             DeviceProfileSheet(
@@ -339,43 +339,54 @@ struct ContentView: View {
             let isSleeping = status?.lifeLoopState.state == 6
             let isCharging = status?.isConnected == true && (status?.lifeLoopState.isCharging == true || status?.lifeLoopState.state == 7)
             Button { selectedDevice = device } label: {
-                HStack(spacing: 16) {
-                    Image(systemName: isCharging ? "battery.100.bolt" : (isSleeping ? "moon.zzz.fill" : "wave.3.right"))
-                        .font(.title2).foregroundStyle(isSleeping && !isCharging ? .indigo : LoopStyle.green)
-                        .frame(width: 64, height: 72)
-                        .background(LoopStyle.mint, in: RoundedRectangle(cornerRadius: 16))
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(status?.name ?? device.name).font(.headline)
-                        Text(status?.isConnected == true ? (isSleeping ? "Sleeping" : "\(Int(status?.lifeLoopState.bpm ?? 0)) bpm") : "—").font(.subheadline)
-                        Text(status?.isConnected == true ? (isCharging ? (isSleeping ? "Connected · Sleep Mode · Charging" : "Connected · Charging in progress") : (isSleeping ? "Connected · Sleep Mode" : "Connected")) : status?.isConnecting == true ? "Connecting…" : "Offline")
-                            .font(.caption).foregroundStyle(isCharging ? LoopStyle.green : (isSleeping ? .indigo : .secondary))
-                        if let status, status.isConnected, isCharging {
-                            Label("Charging in progress · \(status.lifeLoopState.battery)%", systemImage: "battery.100.bolt")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(LoopStyle.green)
-                        } else if let status, status.isConnected, status.lifeLoopState.battery <= 10 {
-                            Label("Battery low · \(status.lifeLoopState.battery)%", systemImage: "battery.0").font(.caption).foregroundStyle(.red)
-                        }
-                    }
-                    Spacer()
-                    if status?.isConnected == true {
-                        Button {
-                            if isSleeping {
-                                bleMonitor.sendWakeCommand(deviceID: device.id)
-                            } else {
-                                bleMonitor.sendSleepCommand(deviceID: device.id)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 14) {
+                        Image(systemName: isCharging ? "battery.100.bolt" : (isSleeping ? "moon.zzz.fill" : "wave.3.right"))
+                            .font(.title2).foregroundStyle(isCharging ? Color(red: 0.20, green: 0.78, blue: 0.35) : (isSleeping ? .indigo : LoopStyle.green))
+                            .frame(width: 56, height: 64)
+                            .background(LoopStyle.mint, in: RoundedRectangle(cornerRadius: 16))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(status?.name ?? device.name)
+                                .font(.headline)
+                            Text(status?.isConnected == true ? (isSleeping ? "Sleeping" : "\(Int(status?.lifeLoopState.bpm ?? 0)) bpm") : "—")
+                                .font(.subheadline)
+                            Text(status?.isConnected == true ? (isSleeping ? "Connected · Sleep Mode" : "Connected") : status?.isConnecting == true ? "Connecting…" : "Offline")
+                                .font(.caption)
+                                .foregroundStyle(isSleeping ? .indigo : .secondary)
+                            if let status, status.isConnected, !isCharging, status.lifeLoopState.battery <= 10 {
+                                Label("Battery low · \(status.lifeLoopState.battery)%", systemImage: "battery.0")
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
                             }
-                        } label: {
-                            Image(systemName: isSleeping ? "sun.max.fill" : "moon.zzz.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSleeping ? LoopStyle.green : .indigo)
-                                .padding(10)
-                                .background((isSleeping ? LoopStyle.green : Color.indigo).opacity(0.12), in: Circle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(isSleeping ? "Wake Up Device" : "Put Device to Sleep")
+                        Spacer()
+                        if status?.isConnected == true {
+                            Button {
+                                if isSleeping {
+                                    bleMonitor.sendWakeCommand(deviceID: device.id)
+                                } else {
+                                    bleMonitor.sendSleepCommand(deviceID: device.id)
+                                }
+                            } label: {
+                                Image(systemName: isSleeping ? "sun.max.fill" : "moon.zzz.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(isSleeping ? LoopStyle.green : .indigo)
+                                    .padding(10)
+                                    .background((isSleeping ? LoopStyle.green : Color.indigo).opacity(0.12), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isSleeping ? "Wake Up Device" : "Put Device to Sleep")
+                        }
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    if let status, status.isConnected, isCharging {
+                        HStack(spacing: 8) {
+                            AppleChargingBatteryView(battery: status.lifeLoopState.battery)
+                            Text("Charging in progress")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color(red: 0.20, green: 0.78, blue: 0.35))
+                        }
+                    }
                 }.loopCard()
             }
             .buttonStyle(.plain)
@@ -574,7 +585,7 @@ struct ContentView: View {
                         Text(greeting)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text(profile.name.isEmpty ? "Watch Wearer" : profile.name)
+                        Text(profile.name.isEmpty ? "Wearable Wearer" : profile.name)
                             .font(.title2.bold())
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -612,7 +623,7 @@ struct ContentView: View {
                             Text(bleMonitor.bluetoothState == .poweredOff ? "Bluetooth is Off" : "Bluetooth Unavailable")
                                 .font(.headline)
                         }
-                        Text("Turn on Bluetooth in iPhone Settings so LifeLoop can stay connected to your watch.")
+                        Text("Turn on Bluetooth in iPhone Settings so LifeLoop can stay connected to your wearable.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button("Open iPhone Settings") {
@@ -698,8 +709,8 @@ struct ContentView: View {
                     }
                 }
 
-                // My Watch Section (Battery, Sleep/Wake, Connection)
-                Text("My Watch")
+                // My Wearable Section (Battery, Sleep/Wake, Connection)
+                Text("My Wearable")
                     .font(.title2.bold())
 
                 if bleMonitor.knownDevices.isEmpty {
@@ -707,16 +718,16 @@ struct ContentView: View {
                         Image(systemName: "applewatch.radiowaves.left.and.right")
                             .font(.system(size: 48))
                             .foregroundStyle(LoopStyle.accent)
-                        Text("No LifeLoop Watch Connected")
+                        Text("No LifeLoop Wearable Connected")
                             .font(.title3.bold())
-                        Text("Tap the button below to pair your LifeLoop watch over Bluetooth.")
+                        Text("Tap the button below to pair your LifeLoop wearable over Bluetooth.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         Button {
                             addDevice = true
                         } label: {
-                            Label("Connect My Watch", systemImage: "wave.3.right")
+                            Label("Connect My Wearable", systemImage: "wave.3.right")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
@@ -778,10 +789,10 @@ struct ContentView: View {
                 if isEmergency { return "Emergency Active" }
                 if isCheckInPending { return "Check-In Ping Active" }
                 if isRecovering { return "Recovering" }
-                if isCharging && isSleeping { return "Watch Off · Charging (\(battery)%)" }
+                if isCharging && isSleeping { return "Wearable Off · Charging (\(battery)%)" }
                 if isCharging { return "Charging in Progress · \(battery)%" }
-                if isSleeping { return "Watch Off (Sleep Mode)" }
-                return "Watch On · Connected"
+                if isSleeping { return "Wearable Off (Sleep Mode)" }
+                return "Wearable On · Connected"
             }
             return isConnecting ? "Connecting…" : "Offline"
         }()
@@ -801,6 +812,9 @@ struct ContentView: View {
                     }
                 }
                 Spacer()
+                if isCharging {
+                    AppleChargingBatteryView(battery: battery)
+                }
                 Button {
                     selectedDevice = device
                 } label: {
@@ -814,12 +828,12 @@ struct ContentView: View {
             }
 
             if isCharging {
-                Label("Watch is charging (\(battery)%) — charging in progress.", systemImage: "bolt.batteryblock.fill")
+                Label("Wearable is charging (\(battery)%) — charging in progress.", systemImage: "bolt.batteryblock.fill")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(LoopStyle.accent)
+                    .foregroundStyle(Color(red: 0.20, green: 0.78, blue: 0.35))
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LoopStyle.mint, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color(red: 0.20, green: 0.78, blue: 0.35).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
             }
 
             if isConnected && isSleeping {
@@ -832,7 +846,7 @@ struct ContentView: View {
             }
 
             if isLowBattery && !isCharging {
-                Label("Watch battery is low (\(battery)%) — please charge soon.", systemImage: "battery.25")
+                Label("Wearable battery is low (\(battery)%) — please charge soon.", systemImage: "battery.25")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(LoopStyle.emergencyRed)
                     .padding(12)
@@ -905,7 +919,7 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Big Turn Watch On / Off (Sleep / Wake) Button
+            // Big Turn Wearable On / Off (Sleep / Wake) Button
             if isConnected {
                 Button {
                     if isSleeping {
@@ -915,7 +929,7 @@ struct ContentView: View {
                     }
                 } label: {
                     Label(
-                        isSleeping ? "Turn Watch On (Wake Up)" : "Turn Watch Off (Sleep Mode)",
+                        isSleeping ? "Turn Wearable On (Wake Up)" : "Turn Wearable Off (Sleep Mode)",
                         systemImage: isSleeping ? "sun.max.fill" : "moon.zzz.fill"
                     )
                     .font(.headline)
@@ -930,7 +944,7 @@ struct ContentView: View {
                     bleMonitor.connect(toKnown: device)
                 } label: {
                     Label(
-                        bleMonitor.isBluetoothUnavailable ? "Bluetooth Off" : "Reconnect Watch",
+                        bleMonitor.isBluetoothUnavailable ? "Bluetooth Off" : "Reconnect Wearable",
                         systemImage: bleMonitor.isBluetoothUnavailable ? "bolt.horizontal.circle" : "dot.radiowaves.left.and.right"
                     )
                     .font(.headline)
@@ -1361,7 +1375,7 @@ private struct WearerGroupCheckInSection: View {
                     Text("Check-In Requested")
                         .font(.headline)
                 }
-                Text("\(checkIn.initiatorName) wants to make sure you’re OK. Press your watch button or tap below.")
+                Text("\(checkIn.initiatorName) wants to make sure you’re OK. Press your wearable button or tap below.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button {
@@ -1402,7 +1416,7 @@ private struct WearerFamilyStatusCard: View {
             if !profile.isSignedIn {
                 simpleCard(
                     title: "Connect to Family Group",
-                    subtitle: "Sign in to share your watch with family caregivers."
+                    subtitle: "Sign in to share your wearable with family caregivers."
                 )
             } else if profile.groups.isEmpty {
                 simpleCard(
@@ -1433,7 +1447,7 @@ private struct WearerFamilyStatusCard: View {
                             )
                         }
                     }
-                    Text("Tap to join a group or manage watch sharing.")
+                    Text("Tap to join a group or manage wearable sharing.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1471,7 +1485,7 @@ private struct WearerGroupLinkRow: View {
     @ObservedObject var manager: FamilyDeviceManager
     let knownDeviceIDs: Set<String>
 
-    private var isWatchShared: Bool {
+    private var isWearableShared: Bool {
         manager.linkedDeviceIDs.contains { linkedID in
             knownDeviceIDs.contains { $0.caseInsensitiveCompare(linkedID) == .orderedSame }
         }
@@ -1484,15 +1498,15 @@ private struct WearerGroupLinkRow: View {
                 .foregroundStyle(LoopStyle.ink)
             Spacer()
             if knownDeviceIDs.isEmpty {
-                Label("No watch paired yet", systemImage: "applewatch.slash")
+                Label("No wearable paired yet", systemImage: "applewatch.slash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if isWatchShared {
-                Label("Watch shared", systemImage: "checkmark.circle.fill")
+            } else if isWearableShared {
+                Label("Wearable shared", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(LoopStyle.accent)
             } else {
-                Label("Watch not shared yet — tap to link", systemImage: "exclamationmark.triangle.fill")
+                Label("Wearable not shared yet — tap to link", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.orange)
             }

@@ -74,12 +74,12 @@ struct QuickStartCardsSection: View {
 
             quickStartStep(
                 number: "1",
-                title: "Setting up a LifeLoop Watch (Wearer)",
+                title: "Setting up a LifeLoop Wearable (Wearer)",
                 icon: "applewatch.radiowaves.left.and.right",
                 bullets: [
-                    "Open the Devices tab and tap Connect a device to pair your LifeLoop watch over Bluetooth.",
-                    "Tap any connected device card to check battery %, view live heart rate, or put the watch into Sleep Mode / Wake it up.",
-                    "If a fall is detected, a 30-second countdown begins. Cancel anytime from the app or by holding the watch button for 2 seconds."
+                    "Open the Devices tab and tap Connect a device to pair your LifeLoop wearable over Bluetooth.",
+                    "Tap any connected device card to check battery %, view live heart rate, or put the wearable into Sleep Mode / Wake it up.",
+                    "If a fall is detected, a 30-second countdown begins. Cancel anytime from the app or by holding the wearable button for 2 seconds."
                 ]
             )
 
@@ -91,7 +91,7 @@ struct QuickStartCardsSection: View {
                 icon: "person.2.fill",
                 bullets: [
                     "Open the Groups tab to Create a Family (generates a 6-character code) or Join a Family using a code.",
-                    "Inside your family group, open Shared devices to link the wearer's watch so family members can see live status, location, and send Check-In Pings.",
+                    "Inside your family group, open Shared devices to link the wearer's wearable so family members can see live status, location, and send Check-In Pings.",
                     "Open Call contacts to add family or caregiver numbers, including people without the app. Save your own number in Settings to link it to your account online. Emergency call routing is configured separately."
                 ]
             )
@@ -134,7 +134,7 @@ struct QuickStartGuideSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Whether you are setting up a LifeLoop watch or monitoring a loved one in a family group, here is how to get started.")
+                    Text("Whether you are setting up a LifeLoop wearable or monitoring a loved one in a family group, here is how to get started.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 

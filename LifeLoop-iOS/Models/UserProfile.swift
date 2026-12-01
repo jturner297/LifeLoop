@@ -8,14 +8,14 @@ enum AppRole: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .wearer: return "Watch Wearer"
+        case .wearer: return "Wearable Wearer"
         case .family: return "Caretaker / Family"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .wearer: return "Simple screen for checking battery, turning watch on/off, and canceling alerts."
+        case .wearer: return "Simple screen for checking battery, turning wearable on/off, and canceling alerts."
         case .family: return "Full dashboard for monitoring family devices, maps, and emergency contacts."
         }
     }

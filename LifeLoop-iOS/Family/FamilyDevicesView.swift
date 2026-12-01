@@ -329,6 +329,9 @@ struct MemberListSection: View {
                                     .font(.subheadline).foregroundStyle(online ? LoopStyle.green : .secondary)
                             }
                             Spacer()
+                            if charging {
+                                AppleChargingBatteryView(battery: 100, showPercentage: false)
+                            }
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
                     }
@@ -461,9 +464,7 @@ struct MemberInfoView: View {
 
                     if charging {
                         HStack(spacing: 12) {
-                            Image(systemName: "battery.100.bolt")
-                                .font(.title2)
-                                .foregroundStyle(LoopStyle.green)
+                            AppleChargingBatteryView(battery: 100, showPercentage: false)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Device is Charging")
                                     .font(.headline)
@@ -476,7 +477,7 @@ struct MemberInfoView: View {
                         .loopCard()
                         .overlay(
                             RoundedRectangle(cornerRadius: 22)
-                                .stroke(LoopStyle.green.opacity(0.45), lineWidth: 1.5)
+                                .stroke(Color(red: 0.20, green: 0.78, blue: 0.35).opacity(0.6), lineWidth: 1.5)
                         )
                     }
                     

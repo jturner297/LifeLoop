@@ -351,7 +351,7 @@ struct WearerSettingsSheet: View {
             Form {
                 Section("Account") {
                     Label(
-                        profile.isSignedIn ? "Signed in (Watch Wearer)" : "Using Wearer Mode without an account",
+                        profile.isSignedIn ? "Signed in (Wearable Wearer)" : "Using Wearer Mode without an account",
                         systemImage: profile.isSignedIn ? "checkmark.circle.fill" : "person.crop.circle"
                     )
                     Button(profile.isSignedIn ? "Manage account" : "Sign in or create an account") {
@@ -390,7 +390,7 @@ struct WearerSettingsSheet: View {
                 } header: {
                     Text("Privacy & sharing")
                 } footer: {
-                    Text("Controls what your watch shares with your connected family groups.")
+                    Text("Controls what your wearable shares with your connected family groups.")
                 }
 
                 Section("Notifications") {
@@ -399,12 +399,12 @@ struct WearerSettingsSheet: View {
                     }
                 }
 
-                Section("Watch") {
+                Section("Wearable") {
                     Button {
                         dismiss()
                         onAddWatch()
                     } label: {
-                        Label(bleMonitor.knownDevices.isEmpty ? "Pair a watch" : "Pair another watch", systemImage: "plus.circle")
+                        Label(bleMonitor.knownDevices.isEmpty ? "Pair a wearable" : "Pair another wearable", systemImage: "plus.circle")
                     }
                 }
 

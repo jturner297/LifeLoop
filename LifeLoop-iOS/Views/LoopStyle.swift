@@ -200,3 +200,53 @@ struct MemberMap: View {
         }
     }
 }
+
+struct AppleChargingBatteryView: View {
+    let battery: Int
+    var showPercentage: Bool = true
+
+    private var clampedLevel: CGFloat {
+        CGFloat(min(max(battery, 0), 100)) / 100.0
+    }
+
+    private let appleGreen = Color(red: 0.20, green: 0.78, blue: 0.35)
+
+    var body: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(appleGreen, lineWidth: 1.5)
+                        .frame(width: 28, height: 14)
+
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(appleGreen)
+                        .frame(width: max(4, 24 * clampedLevel), height: 10)
+                        .padding(.leading, 2)
+
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 9, weight: .black))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.35), radius: 0.5, x: 0, y: 0.5)
+                        .frame(width: 28, height: 14)
+                }
+
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(appleGreen)
+                    .frame(width: 2, height: 6)
+            }
+
+            if showPercentage {
+                Text("\(battery)%")
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(appleGreen)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(appleGreen.opacity(0.14), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Charging, \(battery) percent")
+    }
+}
