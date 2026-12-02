@@ -178,9 +178,14 @@ struct GroupDetailView: View {
 }
 
 struct GroupSharingView: View {
+    @Environment(UserProfile.self) private var profile
     @EnvironmentObject private var bleMonitor: BLEMonitor
     @ObservedObject var manager: FamilyDeviceManager
     @State private var deviceToRemove: FamilyDeviceSnapshot?
+
+    private var isCreator: Bool {
+        profile.role(in: manager.groupCode) == .creator
+    }
 
     var body: some View {
         Form {
@@ -209,18 +214,22 @@ struct GroupSharingView: View {
                             }
                         }
                         Spacer()
-                        Button(role: .destructive) {
-                            deviceToRemove = member
-                        } label: {
-                            Label("Remove", systemImage: "trash")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.red)
+                        if isCreator {
+                            Button(role: .destructive) {
+                                deviceToRemove = member
+                            } label: {
+                                Label("Remove", systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.borderless)
                         }
-                        .buttonStyle(.borderless)
                     }
                     .swipeActions {
-                        Button("Remove", role: .destructive) {
-                            deviceToRemove = member
+                        if isCreator {
+                            Button("Remove", role: .destructive) {
+                                deviceToRemove = member
+                            }
                         }
                     }
                 }
@@ -260,11 +269,16 @@ fileprivate func isFamilyDeviceCharging(_ member: FamilyDeviceSnapshot, bleMonit
 }
 
 struct MemberListSection: View {
+    @Environment(UserProfile.self) private var profile
     @EnvironmentObject private var bleMonitor: BLEMonitor
     @ObservedObject var manager: FamilyDeviceManager
     let title: String
     let search: String
     @State private var deviceToRemove: FamilyDeviceSnapshot?
+
+    private var isCreator: Bool {
+        profile.role(in: manager.groupCode) == .creator
+    }
 
     private var members: [FamilyDeviceSnapshot] {
         manager.familyDevices.filter { search.isEmpty || $0.displayName.localizedCaseInsensitiveContains(search) || $0.ownerName.localizedCaseInsensitiveContains(search) }
@@ -342,15 +356,17 @@ struct MemberListSection: View {
                         }
                         .buttonStyle(.plain)
 
-                        Button(role: .destructive) {
-                            deviceToRemove = member
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(.red)
-                                .padding(8)
+                        if isCreator {
+                            Button(role: .destructive) {
+                                deviceToRemove = member
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                                    .padding(8)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove \(member.displayName) from family")
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(member.displayName) from family")
                     }
                     if charging {
                         HStack(spacing: 8) {
@@ -363,10 +379,12 @@ struct MemberListSection: View {
                 }
                 .loopCard()
                 .contextMenu {
-                    Button(role: .destructive) {
-                        deviceToRemove = member
-                    } label: {
-                        Label("Remove from family", systemImage: "trash")
+                    if isCreator {
+                        Button(role: .destructive) {
+                            deviceToRemove = member
+                        } label: {
+                            Label("Remove from family", systemImage: "trash")
+                        }
                     }
                 }
             }
@@ -411,6 +429,7 @@ struct GroupMapSection: View {
 }
 
 struct MemberInfoView: View {
+    @Environment(UserProfile.self) private var profile
     @EnvironmentObject private var bleMonitor: BLEMonitor
     @Environment(\.dismiss) private var dismiss
     @AppStorage(DevMode.storageKey) private var isDevModeEnabled = false
@@ -418,6 +437,10 @@ struct MemberInfoView: View {
     @ObservedObject var manager: FamilyDeviceManager
     @State private var cancel = false
     @State private var removeMemberDevice = false
+
+    private var isCreator: Bool {
+        profile.role(in: manager.groupCode) == .creator
+    }
 
     private var member: FamilyDeviceSnapshot? { manager.familyDevices.first { $0.id == memberID } }
 
@@ -570,24 +593,26 @@ struct MemberInfoView: View {
                         Text(manager.syncStatus).font(.footnote).foregroundStyle(.secondary)
                     }
 
-                    Button(role: .destructive) {
-                        removeMemberDevice = true
-                    } label: {
-                        Label("Remove from this family", systemImage: "trash")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                    if isCreator {
+                        Button(role: .destructive) {
+                            removeMemberDevice = true
+                        } label: {
+                            Label("Remove from this family", systemImage: "trash")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .padding(.top, 8)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .padding(.top, 8)
                 }.padding(24).frame(maxWidth: 720)
             } else {
                 ContentUnavailableView("Member unavailable", systemImage: "person.crop.circle.badge.questionmark")
             }
         }.loopPage().navigationTitle("Member info").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if member != nil {
+                if member != nil && isCreator {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(role: .destructive) {
                             removeMemberDevice = true

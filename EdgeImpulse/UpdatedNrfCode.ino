@@ -50,6 +50,7 @@ unsigned long observationStartTime = 0;
 unsigned long lastBlinkTime = 0;
 unsigned long buttonPressStartTime = 0; 
 bool buttonActionHandled = false;
+bool returnToSleepAfterPing = false;
 unsigned long lastMpuReadTime = 0;
 const unsigned long MPU_READ_INTERVAL = 10; 
 
@@ -522,12 +523,17 @@ void loop() {
             if (buttonPressStartTime == 0) {
               buttonPressStartTime = now; 
             } else if (now - buttonPressStartTime >= 500) { 
-              fallState = Normal; 
-              buttonPressStartTime = 0;
-              imuBufferIndex = 0;
-              ledRedState = true;
-              digitalWrite(MOTOR_PIN, LOW); // Force motor OFF immediately
-              digitalWrite(LED_BLUE, LOW);
+              if (returnToSleepAfterPing) {
+                returnToSleepAfterPing = false;
+                enterSleepMode();
+              } else {
+                fallState = Normal; 
+                buttonPressStartTime = 0;
+                imuBufferIndex = 0;
+                ledRedState = true;
+                digitalWrite(MOTOR_PIN, LOW); // Force motor OFF immediately
+                digitalWrite(LED_BLUE, LOW);
+              }
               buttonActionHandled = true;
             }
           }
@@ -571,22 +577,30 @@ void loop() {
     command.trim(); 
     
     if (command == "CANCEL") {
-      if (fallState == Sleeping) {
-        particleSensor.wakeUp();
+      if (fallState == Ping && returnToSleepAfterPing) {
+        returnToSleepAfterPing = false;
+        enterSleepMode();
+        buttonActionHandled = false;
+      } else {
+        if (fallState == Sleeping) {
+          particleSensor.wakeUp();
+        }
+        returnToSleepAfterPing = false;
+        fallState = Normal;
+        buttonPressStartTime = 0;
+        buttonActionHandled = false;
+        imuBufferIndex = 0;
+        ledRedState = true;
+        digitalWrite(MOTOR_PIN, LOW);   // Force motor pin LOW immediately upon BLE cancel
+        digitalWrite(LED_BLUE, LOW);
+        digitalWrite(LED_RED, HIGH);
+        digitalWrite(LED_GREEN, HIGH);
       }
-      fallState = Normal;
-      buttonPressStartTime = 0;
-      buttonActionHandled = false;
-      imuBufferIndex = 0;
-      ledRedState = true;
-      digitalWrite(MOTOR_PIN, LOW);   // Force motor pin LOW immediately upon BLE cancel
-      digitalWrite(LED_BLUE, LOW);
-      digitalWrite(LED_RED, HIGH);
-      digitalWrite(LED_GREEN, HIGH);
     } else if (command == "SOS") {
       if (fallState == Sleeping) {
         particleSensor.wakeUp();
       }
+      returnToSleepAfterPing = false;
       fallState = Emergency;
       buttonPressStartTime = 0;
       buttonActionHandled = false;
@@ -599,7 +613,7 @@ void loop() {
       digitalWrite(MOTOR_PIN, HIGH);
     } else if (command == "PING") {
       if (fallState == Sleeping) {
-        particleSensor.wakeUp();
+        returnToSleepAfterPing = true;
       }
       fallState = Ping;
       lastSentFallState = Normal;
@@ -612,9 +626,11 @@ void loop() {
       digitalWrite(LED_BLUE, LOW);
       digitalWrite(MOTOR_PIN, HIGH);
     } else if (command == "SLEEP") {
+      returnToSleepAfterPing = false;
       enterSleepMode();
       buttonActionHandled = false;
     } else if (command == "WAKE") {
+      returnToSleepAfterPing = false;
       wakeFromSleep();
       buttonActionHandled = false;
     }
