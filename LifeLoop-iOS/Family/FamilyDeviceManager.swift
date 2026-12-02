@@ -528,6 +528,13 @@ final class FamilyDeviceManager: ObservableObject {
             if !handledCheckInIDs.contains(checkIn.checkInID) {
                 handledCheckInIDs.insert(checkIn.checkInID)
                 incomingPing = checkIn
+                if linkedDeviceIDs.contains(where: { $0.caseInsensitiveCompare(checkIn.targetDeviceID) == .orderedSame }) {
+                    LoopNotifications.shared.postIncomingCheckInNotification(
+                        checkInID: checkIn.checkInID,
+                        requester: checkIn.initiatorName,
+                        groupCode: checkIn.groupCode
+                    )
+                }
                 NotificationCenter.default.post(
                     name: .lifeLoopIncomingPing,
                     object: nil,
@@ -538,6 +545,7 @@ final class FamilyDeviceManager: ObservableObject {
             pendingCheckInSentAt.removeValue(forKey: checkIn.targetDeviceID)
             observedHardwarePingDevices.remove(checkIn.targetDeviceID)
             LoopNotifications.shared.clearUnansweredCheckInReminder(deviceID: checkIn.targetDeviceID)
+            LoopNotifications.shared.clearIncomingCheckInNotification(checkInID: checkIn.checkInID)
             if let index = familyDevices.firstIndex(where: { $0.id == checkIn.targetDeviceID }), familyDevices[index].state == 5 {
                 familyDevices[index].state = 0
             }
@@ -649,6 +657,7 @@ final class FamilyDeviceManager: ObservableObject {
             pendingCheckInSentAt.removeValue(forKey: deviceID)
             observedHardwarePingDevices.remove(deviceID)
             LoopNotifications.shared.clearUnansweredCheckInReminder(deviceID: deviceID)
+            LoopNotifications.shared.clearIncomingCheckInNotification(checkInID: checkIn.checkInID)
             persistActiveCheckIns()
             if let index = familyDevices.firstIndex(where: { $0.id == deviceID }), familyDevices[index].state == 5 {
                 familyDevices[index].state = 0

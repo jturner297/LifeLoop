@@ -1475,10 +1475,11 @@ private struct WearerGroupCheckInSection: View {
     let onAcknowledge: (String) -> Void
 
     private var pendingCheckIns: [CloudCheckIn] {
-        manager.activeCheckIns.values
+        let targetIDs = knownDeviceIDs.union(manager.linkedDeviceIDs)
+        return manager.activeCheckIns.values
             .filter { checkIn in
                 checkIn.status == "PENDING" &&
-                knownDeviceIDs.contains { $0.caseInsensitiveCompare(checkIn.targetDeviceID) == .orderedSame }
+                targetIDs.contains { $0.caseInsensitiveCompare(checkIn.targetDeviceID) == .orderedSame }
             }
             .sorted { $0.createdAt > $1.createdAt }
     }
