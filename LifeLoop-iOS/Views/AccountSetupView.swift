@@ -141,7 +141,7 @@ struct AccountSetupView: View {
                             skipped = true
                             finish()
                         }.disabled(busy)
-                        Text("You can use Bluetooth watch features without an account in Wearer Mode. Family sharing and caregiver monitoring require sign-in.")
+                        Text("You can use Bluetooth wearable features without an account in Wearer Mode. Family sharing and caregiver monitoring require sign-in.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

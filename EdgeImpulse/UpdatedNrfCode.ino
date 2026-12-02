@@ -6,8 +6,8 @@
 #include <math.h>
 
 // ── Hardware Definitions ──────────────────────────────────────────────────────
-#define BUTTON_PIN D1
-#define BUZZER_PIN A3         
+#define BUTTON_PIN D3
+#define MOTOR_PIN  D2         // MOSFET Gate for Vibration Motor
 
 // ── BLE Definitions ───────────────────────────────────────────────────────────
 #define SERVICE_UUID           "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
@@ -29,7 +29,7 @@ bool ledRedState = true;
 const float CONVERT_G_TO_MS2 = 9.81f;
 
 const char* FALL_LABEL = "NewFall";        
-const float FALL_PROB_THRESHOLD = 0.85f;   
+const float FALL_PROB_THRESHOLD = 0.90f;   
 const float IMPACT_GATE_MS2 = 35.0f;       
 
 const float MOTION_DEV_MS2 = 3.0f;         
@@ -40,7 +40,6 @@ unsigned long activeSamples = 0;
 
 const unsigned long OBSERVATION_WINDOW     = 4000; 
 const unsigned long CANCEL_HOLD_TIME       = 2000; 
-const unsigned long SOS_HOLD_TIME          = 3000; 
 const unsigned long POWER_OFF_HOLD_TIME    = 10000; 
 
 // Added Ping (5) and Sleeping (6) to the state machine
@@ -196,7 +195,7 @@ void enterSleepMode() {
   imuBufferIndex = 0;
   resetHR();
   particleSensor.shutDown();
-  noTone(BUZZER_PIN);
+  digitalWrite(MOTOR_PIN, LOW);
   digitalWrite(LED_RED, HIGH);
   digitalWrite(LED_GREEN, HIGH);
   digitalWrite(LED_BLUE, HIGH);
@@ -209,7 +208,7 @@ void wakeFromSleep() {
   buttonPressStartTime = 0;
   imuBufferIndex = 0;
   ledRedState = true;
-  noTone(BUZZER_PIN);
+  digitalWrite(MOTOR_PIN, LOW);
   digitalWrite(LED_BLUE, LOW);
   digitalWrite(LED_RED, HIGH);
   digitalWrite(LED_GREEN, HIGH);
@@ -235,8 +234,9 @@ void setup() {
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   
-  pinMode(BUZZER_PIN, OUTPUT);
-  noTone(BUZZER_PIN); 
+  // Initialize Vibration Motor (Active-High via N-Channel MOSFET)
+  pinMode(MOTOR_PIN, OUTPUT);
+  digitalWrite(MOTOR_PIN, LOW); // Ensure motor starts OFF
 
   Wire.begin();
   
@@ -362,7 +362,7 @@ void loop() {
         digitalWrite(LED_BLUE, LOW);  
         digitalWrite(LED_RED, HIGH);
         digitalWrite(LED_GREEN, HIGH);
-        noTone(BUZZER_PIN);   
+        digitalWrite(MOTOR_PIN, LOW);   // Turn off the vibration motor
         ledRedState = true;
         if (digitalRead(BUTTON_PIN) == LOW) {
           if (!buttonActionHandled) {
@@ -374,13 +374,6 @@ void loop() {
             }
           }
         } else {
-          if (!buttonActionHandled && buttonPressStartTime > 0) {
-            unsigned long heldMs = now - buttonPressStartTime;
-            if (heldMs >= SOS_HOLD_TIME) {
-              fallState = Emergency;
-              imuBufferIndex = 0;
-            }
-          }
           buttonPressStartTime = 0;
           buttonActionHandled = false;
         }
@@ -453,6 +446,7 @@ void loop() {
               buttonPressStartTime = now; 
             } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
               fallState = Normal; 
+              digitalWrite(MOTOR_PIN, LOW); // Force motor OFF immediately
               buttonPressStartTime = 0;
               imuBufferIndex = 0; 
               buttonActionHandled = true;
@@ -469,6 +463,12 @@ void loop() {
               imuBufferIndex = 0;
             } else {
               fallState = Emergency; 
+              ledRedState = false;
+              lastBlinkTime = now;
+              digitalWrite(LED_BLUE, HIGH);
+              digitalWrite(LED_GREEN, HIGH);
+              digitalWrite(LED_RED, LOW);
+              digitalWrite(MOTOR_PIN, HIGH);
             }
           }
         }
@@ -483,12 +483,7 @@ void loop() {
           ledRedState = !ledRedState;
           
           digitalWrite(LED_RED, ledRedState ? HIGH : LOW);
-          
-          if (!ledRedState) {
-            tone(BUZZER_PIN, 3000); 
-          } else {
-            noTone(BUZZER_PIN);
-          }
+          digitalWrite(MOTOR_PIN, ledRedState ? LOW : HIGH);
         }
         
         if (digitalRead(BUTTON_PIN) == LOW) {
@@ -497,6 +492,7 @@ void loop() {
               buttonPressStartTime = now; 
             } else if (now - buttonPressStartTime >= CANCEL_HOLD_TIME) {
               fallState = Normal; 
+              digitalWrite(MOTOR_PIN, LOW); // Force motor OFF immediately
               buttonPressStartTime = 0;
               imuBufferIndex = 0; 
               buttonActionHandled = true;
@@ -518,12 +514,7 @@ void loop() {
           ledRedState = !ledRedState; 
           
           digitalWrite(LED_BLUE, ledRedState ? HIGH : LOW);
-          
-          if (!ledRedState) {
-            tone(BUZZER_PIN, 2000); 
-          } else {
-            noTone(BUZZER_PIN);
-          }
+          digitalWrite(MOTOR_PIN, ledRedState ? LOW : HIGH);
         }
         
         if (digitalRead(BUTTON_PIN) == LOW) {
@@ -535,7 +526,7 @@ void loop() {
               buttonPressStartTime = 0;
               imuBufferIndex = 0;
               ledRedState = true;
-              noTone(BUZZER_PIN);
+              digitalWrite(MOTOR_PIN, LOW); // Force motor OFF immediately
               digitalWrite(LED_BLUE, LOW);
               buttonActionHandled = true;
             }
@@ -550,7 +541,7 @@ void loop() {
         digitalWrite(LED_RED, HIGH);
         digitalWrite(LED_GREEN, HIGH);
         digitalWrite(LED_BLUE, HIGH);
-        noTone(BUZZER_PIN);
+        digitalWrite(MOTOR_PIN, LOW);
         if (digitalRead(BUTTON_PIN) == LOW) {
           if (!buttonActionHandled) {
             if (buttonPressStartTime == 0) {
@@ -588,7 +579,7 @@ void loop() {
       buttonActionHandled = false;
       imuBufferIndex = 0;
       ledRedState = true;
-      noTone(BUZZER_PIN);
+      digitalWrite(MOTOR_PIN, LOW);   // Force motor pin LOW immediately upon BLE cancel
       digitalWrite(LED_BLUE, LOW);
       digitalWrite(LED_RED, HIGH);
       digitalWrite(LED_GREEN, HIGH);
@@ -605,7 +596,7 @@ void loop() {
       digitalWrite(LED_BLUE, HIGH);
       digitalWrite(LED_GREEN, HIGH);
       digitalWrite(LED_RED, LOW);
-      tone(BUZZER_PIN, 3000);
+      digitalWrite(MOTOR_PIN, HIGH);
     } else if (command == "PING") {
       if (fallState == Sleeping) {
         particleSensor.wakeUp();
@@ -619,7 +610,7 @@ void loop() {
       digitalWrite(LED_RED, HIGH);
       digitalWrite(LED_GREEN, HIGH);
       digitalWrite(LED_BLUE, LOW);
-      tone(BUZZER_PIN, 2000);
+      digitalWrite(MOTOR_PIN, HIGH);
     } else if (command == "SLEEP") {
       enterSleepMode();
       buttonActionHandled = false;

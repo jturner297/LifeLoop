@@ -5,6 +5,7 @@ struct AppRootView: View {
     @AppStorage("account.setupComplete") private var accountSetupComplete = false
     @AppStorage("app.appearance") private var appearanceRaw = AppAppearance.light.rawValue
     @State private var profile = UserProfile()
+    @State private var hasUnlockedSession = false
 
     private var appearance: AppAppearance {
         AppAppearance(rawValue: appearanceRaw) ?? .light
@@ -13,7 +14,14 @@ struct AppRootView: View {
     var body: some View {
         Group {
             if !accountSetupComplete {
-                AccountSetupView { accountSetupComplete = true }
+                AccountSetupView {
+                    accountSetupComplete = true
+                    hasUnlockedSession = true
+                }
+            } else if !hasUnlockedSession {
+                LaunchLoginView {
+                    hasUnlockedSession = true
+                }
             } else if onboarded {
                 ContentView()
             } else {
@@ -23,6 +31,84 @@ struct AppRootView: View {
         .environment(profile)
         .tint(LoopStyle.green)
         .preferredColorScheme(appearance.colorScheme)
+    }
+}
+
+struct LaunchLoginView: View {
+    @Environment(UserProfile.self) private var profile
+    let onUnlock: () -> Void
+    @State private var showAccountSetup = false
+
+    private var displayName: String {
+        let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "LifeLoop User" : trimmed
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image("LifeLoopLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 84, height: 84)
+                        .padding(.top, 24)
+
+                    VStack(spacing: 8) {
+                        Text("LifeLoop")
+                            .font(.largeTitle.bold())
+                        Text(profile.isSignedIn ? "Tap your profile to continue" : "Sign in or continue to your dashboard")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Button(action: onUnlock) {
+                        HStack(spacing: 16) {
+                            ProfileAvatar(name: displayName, size: 56)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(displayName)
+                                    .font(.headline)
+                                    .foregroundStyle(LoopStyle.ink)
+                                Text(profile.isSignedIn ? "\(profile.accountRole.title) · Saved session" : "\(profile.accountRole.title) · Local mode")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(LoopStyle.accent)
+                        }
+                        .loopCard()
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showAccountSetup = true
+                    } label: {
+                        Label(profile.isSignedIn ? "Switch Account / Sign In" : "Sign In or Create Account", systemImage: "person.crop.circle.badge.plus")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(LoopStyle.accent)
+                }
+                .padding(24)
+                .frame(maxWidth: 520)
+            }
+            .loopPage()
+            .task {
+                await profile.refreshFamilies(force: false)
+            }
+            .sheet(isPresented: $showAccountSetup) {
+                AccountSetupView {
+                    showAccountSetup = false
+                    onUnlock()
+                }
+                .environment(profile)
+            }
+        }
     }
 }
 
@@ -74,12 +160,12 @@ struct QuickStartCardsSection: View {
 
             quickStartStep(
                 number: "1",
-                title: "Setting up a LifeLoop Watch (Wearer)",
+                title: "Setting up a LifeLoop Wearable (Wearer)",
                 icon: "applewatch.radiowaves.left.and.right",
                 bullets: [
-                    "Open the Devices tab and tap Connect a device to pair your LifeLoop watch over Bluetooth.",
-                    "Tap any connected device card to check battery %, view live heart rate, or put the watch into Sleep Mode / Wake it up.",
-                    "If a fall is detected, a 30-second countdown begins. Cancel anytime from the app or by holding the watch button for 2 seconds."
+                    "Open the Devices tab and tap Connect a device to pair your LifeLoop wearable over Bluetooth.",
+                    "Tap any connected device card to check battery %, view live heart rate, or put the wearable into Sleep Mode / Wake it up.",
+                    "If a fall is detected, a 30-second countdown begins. Cancel anytime from the app or by holding the wearable button for 2 seconds."
                 ]
             )
 
@@ -91,7 +177,7 @@ struct QuickStartCardsSection: View {
                 icon: "person.2.fill",
                 bullets: [
                     "Open the Groups tab to Create a Family (generates a 6-character code) or Join a Family using a code.",
-                    "Inside your family group, open Shared devices to link the wearer's watch so family members can see live status, location, and send Check-In Pings.",
+                    "Inside your family group, open Shared devices to link the wearer's wearable so family members can see live status, location, and send Check-In Pings.",
                     "Open Call contacts to add family or caregiver numbers, including people without the app. Save your own number in Settings to link it to your account online. Emergency call routing is configured separately."
                 ]
             )
@@ -134,7 +220,7 @@ struct QuickStartGuideSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Whether you are setting up a LifeLoop watch or monitoring a loved one in a family group, here is how to get started.")
+                    Text("Whether you are setting up a LifeLoop wearable or monitoring a loved one in a family group, here is how to get started.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 

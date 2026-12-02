@@ -8,14 +8,14 @@ enum AppRole: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .wearer: return "Watch Wearer"
+        case .wearer: return "Wearable Wearer"
         case .family: return "Caretaker / Family"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .wearer: return "Simple screen for checking battery, turning watch on/off, and canceling alerts."
+        case .wearer: return "Simple screen for checking battery, turning wearable on/off, and canceling alerts."
         case .family: return "Full dashboard for monitoring family devices, maps, and emergency contacts."
         }
     }
@@ -94,7 +94,8 @@ final class UserProfile {
                 return
             }
             let user = try await Amplify.Auth.getCurrentUser()
-            if UserDefaults.standard.string(forKey: "cloud.lastUserID") != user.userId {
+            let userChanged = UserDefaults.standard.string(forKey: "cloud.lastUserID") != user.userId
+            if userChanged {
                 for manager in managers.values {
                     manager.pauseCloudSubscriptions()
                 }
@@ -106,6 +107,16 @@ final class UserProfile {
             await resolveAccountRole(for: user.userId, username: user.username)
             let fetched = try await FamilyAPIClient.shared.myFamilies()
             memberships = fetched
+            if userChanged {
+                let nameMap = UserDefaults.standard.dictionary(forKey: "account.namesByUserID") as? [String: String] ?? [:]
+                if let savedName = nameMap[user.userId], !savedName.isEmpty {
+                    name = savedName
+                } else if let cloudName = fetched.first(where: { !$0.displayName.isEmpty })?.displayName {
+                    name = cloudName
+                } else {
+                    name = ""
+                }
+            }
             let savedNames = UserDefaults.standard.dictionary(forKey: "group.nicknames") as? [String: String] ?? [:]
             groups = fetched.map { LoopGroup(id: $0.groupCode, name: savedNames[$0.groupCode] ?? "Family " + $0.groupCode) }
             let codes = Set(groups.map(\.id))
@@ -163,7 +174,13 @@ final class UserProfile {
 
     private func save() {
         let defaults = UserDefaults.standard
-        defaults.set(name.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "profile.name")
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.set(trimmedName, forKey: "profile.name")
+        if let userID = currentUserID, !trimmedName.isEmpty {
+            var nameMap = defaults.dictionary(forKey: "account.namesByUserID") as? [String: String] ?? [:]
+            nameMap[userID] = trimmedName
+            defaults.set(nameMap, forKey: "account.namesByUserID")
+        }
         defaults.set(birthday, forKey: "profile.birthday")
         if let birthday {
             defaults.set(Calendar.current.dateComponents([.year], from: birthday, to: Date()).year ?? 0, forKey: "userAge")

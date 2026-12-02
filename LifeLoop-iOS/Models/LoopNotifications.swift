@@ -74,6 +74,60 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
     }
 
+    nonisolated func scheduleUnansweredCheckInReminder(deviceID: String, wearerName: String, groupCode: String) {
+        let notificationsEnabled = UserDefaults.standard.object(forKey: "profile.notifications") as? Bool ?? true
+        guard notificationsEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "No Response to Check-In"
+        content.body = "\(wearerName) hasn’t answered your check-in ping after 30 seconds. Consider calling them to make sure they are OK."
+        if UserDefaults.standard.object(forKey: "notifications.sound") as? Bool ?? true {
+            content.sound = .default
+        }
+        if #available(iOS 15.0, *) {
+            content.interruptionLevel = .timeSensitive
+        }
+        content.threadIdentifier = groupCode
+        content.categoryIdentifier = "FAMILY_ALERT"
+        content.userInfo = ["groupCode": groupCode]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)
+        let request = UNNotificationRequest(identifier: "lifeloop.checkin.timeout.\(deviceID)", content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    nonisolated func clearUnansweredCheckInReminder(deviceID: String) {
+        let center = UNUserNotificationCenter.current()
+        let identifier = "lifeloop.checkin.timeout.\(deviceID)"
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+
+    nonisolated func postIncomingCheckInNotification(checkInID: String, requester: String, groupCode: String) {
+        let notificationsEnabled = UserDefaults.standard.object(forKey: "profile.notifications") as? Bool ?? true
+        guard notificationsEnabled else { return }
+        let cleanRequester = (requester.isEmpty || requester.caseInsensitiveCompare("Unknown") == .orderedSame) ? "A family member" : requester
+        let content = UNMutableNotificationContent()
+        content.title = "Check-In Requested"
+        content.body = "\(cleanRequester) wants to make sure you’re OK. Open LifeLoop to confirm or press your wearable button."
+        if UserDefaults.standard.object(forKey: "notifications.sound") as? Bool ?? true {
+            content.sound = .default
+        }
+        if #available(iOS 15.0, *) {
+            content.interruptionLevel = .timeSensitive
+        }
+        content.threadIdentifier = groupCode
+        content.categoryIdentifier = "FAMILY_ALERT"
+        content.userInfo = ["groupCode": groupCode]
+        let request = UNNotificationRequest(identifier: "lifeloop.checkin.incoming.\(checkInID)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    nonisolated func clearIncomingCheckInNotification(checkInID: String) {
+        let center = UNUserNotificationCenter.current()
+        let identifier = "lifeloop.checkin.incoming.\(checkInID)"
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+
     func notifyRemoteChargingDevicesIfNeeded(_ devices: [FamilyDeviceSnapshot], localDeviceIDs: Set<String>) {
         let activeRemoteIDs = Set(devices.map(\.id)).subtracting(localDeviceIDs)
         for device in devices where !localDeviceIDs.contains(device.id) {
