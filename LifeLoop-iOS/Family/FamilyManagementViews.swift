@@ -214,13 +214,40 @@ struct FamilyAlertsView: View {
     @State private var showOlderAlerts = false
 
     private var displayed: [CloudAlert] { manager.alerts.filter { deviceID == nil || $0.deviceID == deviceID } }
+    private var displayedCheckIns: [CloudCheckIn] {
+        manager.activeCheckIns.values
+            .filter { deviceID == nil || $0.targetDeviceID.caseInsensitiveCompare(deviceID ?? "") == .orderedSame }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
     private var recentAlerts: [CloudAlert] { Array(displayed.prefix(3)) }
     private var olderAlerts: [CloudAlert] { Array(displayed.dropFirst(3)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Recent alerts").font(.title3.bold())
-            if displayed.isEmpty { Text("No recent family alerts.").foregroundStyle(.secondary).loopCard() }
+            if displayed.isEmpty && displayedCheckIns.isEmpty { Text("No recent family alerts.").foregroundStyle(.secondary).loopCard() }
+            ForEach(displayedCheckIns) { checkIn in
+                let requester = (checkIn.initiatorName.isEmpty || checkIn.initiatorName.caseInsensitiveCompare("Unknown") == .orderedSame) ? "A family member" : checkIn.initiatorName
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("Check-In Ping", systemImage: "waveform.path.ecg")
+                            .font(.headline)
+                        Spacer()
+                        Text(checkIn.status == "SAFE" ? "Confirmed SAFE" : "Pending")
+                            .font(.caption.bold())
+                            .foregroundStyle(checkIn.status == "SAFE" ? LoopStyle.accent : .orange)
+                    }
+                    Text("Requested by \(requester)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let created = FamilyAPIClient.parseDate(checkIn.createdAt) {
+                        Text(created, format: .dateTime.month().day().hour().minute())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .loopCard()
+            }
             ForEach(recentAlerts) { alert in
                 alertCard(alert)
             }

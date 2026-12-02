@@ -1493,7 +1493,8 @@ private struct WearerGroupCheckInSection: View {
                     Text("Check-In Requested")
                         .font(.headline)
                 }
-                Text("\(checkIn.initiatorName) wants to make sure you’re OK. Press your wearable button or tap below.")
+                let requester = (checkIn.initiatorName.isEmpty || checkIn.initiatorName.caseInsensitiveCompare("Unknown") == .orderedSame) ? "A family member" : checkIn.initiatorName
+                Text("\(requester) wants to make sure you’re OK. Press your wearable button or tap below.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button {

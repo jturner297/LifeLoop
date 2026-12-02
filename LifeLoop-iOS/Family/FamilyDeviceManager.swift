@@ -264,8 +264,10 @@ final class FamilyDeviceManager: ObservableObject {
                         checkInsChanged = true
                     }
                 } else if let checkIn = activeCheckIns[device.id], checkIn.status == "PENDING" {
-                    if observedHardwarePingDevices.contains(device.id) && device.state == 0 {
+                    let pastInitialSyncWindow = Date().timeIntervalSince(pendingCheckInSentAt[device.id] ?? .distantPast) >= 12
+                    if (observedHardwarePingDevices.contains(device.id) || pastInitialSyncWindow) && (device.state == 0 || device.state == 7) {
                         observedHardwarePingDevices.remove(device.id)
+                        pendingCheckInSentAt.removeValue(forKey: device.id)
                         activeCheckIns[device.id] = CloudCheckIn(
                             checkInID: checkIn.checkInID,
                             groupCode: checkIn.groupCode,
@@ -275,6 +277,7 @@ final class FamilyDeviceManager: ObservableObject {
                             createdAt: checkIn.createdAt,
                             resolvedAt: ISO8601DateFormatter().string(from: Date())
                         )
+                        LoopNotifications.shared.clearUnansweredCheckInReminder(deviceID: device.id)
                         checkInsChanged = true
                     } else if device.state == 0 {
                         // Keep state 5 reflected locally while the pending check-in awaits hardware/cloud sync
@@ -534,6 +537,7 @@ final class FamilyDeviceManager: ObservableObject {
         } else if checkIn.status == "SAFE" {
             pendingCheckInSentAt.removeValue(forKey: checkIn.targetDeviceID)
             observedHardwarePingDevices.remove(checkIn.targetDeviceID)
+            LoopNotifications.shared.clearUnansweredCheckInReminder(deviceID: checkIn.targetDeviceID)
             if let index = familyDevices.firstIndex(where: { $0.id == checkIn.targetDeviceID }), familyDevices[index].state == 5 {
                 familyDevices[index].state = 0
             }
@@ -602,6 +606,12 @@ final class FamilyDeviceManager: ObservableObject {
         LoopNotifications.shared.receive([alert])
     }
 
+    func clearResolvedCheckIn(for deviceID: String) {
+        guard activeCheckIns[deviceID]?.status == "SAFE" else { return }
+        activeCheckIns.removeValue(forKey: deviceID)
+        persistActiveCheckIns()
+    }
+
     func requestCheckIn(for deviceID: String) async {
         ensureCheckInSubscription()
         syncStatus = "Sending check-in request..."
@@ -610,6 +620,9 @@ final class FamilyDeviceManager: ObservableObject {
             activeCheckIns[deviceID] = checkIn
             pendingCheckInSentAt[deviceID] = Date()
             persistActiveCheckIns()
+            let targetMember = familyDevices.first(where: { $0.id == deviceID })
+            let wearerName = (targetMember?.ownerName.isEmpty == false ? targetMember?.ownerName : targetMember?.displayName) ?? "Your family member"
+            LoopNotifications.shared.scheduleUnansweredCheckInReminder(deviceID: deviceID, wearerName: wearerName, groupCode: groupCode)
             if let index = familyDevices.firstIndex(where: { $0.id == deviceID }), familyDevices[index].state == 0 {
                 familyDevices[index].state = 5
             }
@@ -635,6 +648,7 @@ final class FamilyDeviceManager: ObservableObject {
             activeCheckIns[deviceID] = updated
             pendingCheckInSentAt.removeValue(forKey: deviceID)
             observedHardwarePingDevices.remove(deviceID)
+            LoopNotifications.shared.clearUnansweredCheckInReminder(deviceID: deviceID)
             persistActiveCheckIns()
             if let index = familyDevices.firstIndex(where: { $0.id == deviceID }), familyDevices[index].state == 5 {
                 familyDevices[index].state = 0

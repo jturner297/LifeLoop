@@ -311,41 +311,55 @@ struct MemberListSection: View {
                 let stateLabel: String = {
                     if state == 4 || state == 3 { return "Needs attention" }
                     if state == 5 { return "Check-in pending" }
-                    if charging { return "Charging in progress ⚡︎" }
+                    if charging { return "Charging" }
                     if state == 6 { return "Sleep Mode" }
                     if state == 0 { return "Normal" }
                     return "Needs attention"
                 }()
-                HStack(spacing: 12) {
-                    NavigationLink {
-                        MemberInfoView(memberID: member.id, manager: manager)
-                    } label: {
-                        HStack(spacing: 16) {
-                            ProfileAvatar(name: member.ownerName.isEmpty ? member.displayName : member.ownerName, size: 64)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(member.ownerName.isEmpty ? member.displayName : member.ownerName).font(.headline)
-                                Text(member.displayName).font(.caption).foregroundStyle(.secondary)
-                                Text(online ? "\(bpmLabel) · \(stateLabel)" : "Offline")
-                                    .font(.subheadline).foregroundStyle(online ? LoopStyle.green : .secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        NavigationLink {
+                            MemberInfoView(memberID: member.id, manager: manager)
+                        } label: {
+                            HStack(spacing: 14) {
+                                ProfileAvatar(name: member.ownerName.isEmpty ? member.displayName : member.ownerName, size: 56)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(member.ownerName.isEmpty ? member.displayName : member.ownerName)
+                                        .font(.headline)
+                                        .lineLimit(1)
+                                    Text(member.displayName)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    Text(online ? "\(bpmLabel) · \(stateLabel)" : "Offline")
+                                        .font(.subheadline)
+                                        .foregroundStyle(online ? LoopStyle.green : .secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            if charging {
-                                AppleChargingBatteryView(battery: 100, showPercentage: false)
-                            }
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(role: .destructive) {
+                            deviceToRemove = member
+                        } label: {
+                            Image(systemName: "trash")
+                                .foregroundStyle(.red)
+                                .padding(8)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(member.displayName) from family")
+                    }
+                    if charging {
+                        HStack(spacing: 8) {
+                            AppleChargingBatteryView(battery: 100, showPercentage: false)
+                            Text("Charging in progress")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color(red: 0.20, green: 0.78, blue: 0.35))
                         }
                     }
-                    .buttonStyle(.plain)
-
-                    Button(role: .destructive) {
-                        deviceToRemove = member
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(.red)
-                            .padding(8)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Remove \(member.displayName) from family")
                 }
                 .loopCard()
                 .contextMenu {
@@ -495,15 +509,25 @@ struct MemberInfoView: View {
 
                     if let checkIn = manager.activeCheckIns[member.id] {
                         let isSafe = checkIn.status == "SAFE" && state != 5
+                        let requester = (checkIn.initiatorName.isEmpty || checkIn.initiatorName.caseInsensitiveCompare("Unknown") == .orderedSame) ? "A family member" : checkIn.initiatorName
                         HStack(spacing: 10) {
                             Image(systemName: isSafe ? "checkmark.circle.fill" : "clock.badge.exclamationmark")
                                 .foregroundStyle(isSafe ? LoopStyle.green : .orange)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(isSafe ? "Check-In Confirmed (SAFE)" : "Check-In Pending…")
                                     .font(.subheadline.bold())
-                                Text(isSafe ? "Wearer acknowledged the check-in on their device." : "Requested by \(checkIn.initiatorName). Waiting for button press.")
+                                Text(isSafe ? "Wearer acknowledged the check-in. You can send a new check-in anytime." : "Requested by \(requester). Waiting for button press.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if isSafe {
+                                Button("Clear") {
+                                    manager.clearResolvedCheckIn(for: member.id)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .tint(LoopStyle.accent)
                             }
                         }
                         .loopCard()
