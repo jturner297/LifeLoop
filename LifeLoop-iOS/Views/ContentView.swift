@@ -857,7 +857,18 @@ struct ContentView: View {
                 WearerFamilyStatusCard(
                     knownDeviceIDs: Set(bleMonitor.knownDevices.map(\.id)),
                     onOpenAccount: { showWearerAccountSheet = true },
-                    onOpenFamily: { showWearerFamilySheet = true }
+                    onOpenFamily: { showWearerFamilySheet = true },
+                    onQuickShare: { manager in
+                        for device in bleMonitor.knownDevices where !manager.linkedDeviceIDs.contains(device.id) {
+                            manager.toggleLink(for: device)
+                        }
+                        manager.uploadLocalDevices(
+                            bleMonitor.knownDevices,
+                            statuses: bleMonitor.deviceStatuses,
+                            fallbackLatitude: gps.latitude,
+                            fallbackLongitude: gps.longitude
+                        )
+                    }
                 )
             }
             .padding(24)
@@ -1524,27 +1535,28 @@ private struct WearerFamilyStatusCard: View {
     let knownDeviceIDs: Set<String>
     let onOpenAccount: () -> Void
     let onOpenFamily: () -> Void
+    let onQuickShare: (FamilyDeviceManager) -> Void
 
     var body: some View {
-        Button {
-            if profile.isSignedIn {
-                onOpenFamily()
-            } else {
-                onOpenAccount()
-            }
-        } label: {
-            if !profile.isSignedIn {
+        if !profile.isSignedIn {
+            Button(action: onOpenAccount) {
                 simpleCard(
                     title: "Connect to Family Group",
                     subtitle: "Sign in to share your wearable with family caregivers."
                 )
-            } else if profile.groups.isEmpty {
+            }
+            .buttonStyle(.plain)
+        } else if profile.groups.isEmpty {
+            Button(action: onOpenFamily) {
                 simpleCard(
                     title: "Connect to Family Group",
                     subtitle: "Tap to join a family with an invitation code."
                 )
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Button(action: onOpenFamily) {
                     HStack(spacing: 12) {
                         Image(systemName: "person.2.fill")
                             .font(.title3)
@@ -1558,23 +1570,25 @@ private struct WearerFamilyStatusCard: View {
                         Image(systemName: "chevron.right")
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(profile.groups) { group in
-                        if let manager = profile.managers[group.id] {
-                            WearerGroupLinkRow(
-                                group: group,
-                                manager: manager,
-                                knownDeviceIDs: knownDeviceIDs
-                            )
-                        }
-                    }
-                    Text("Tap to join a group or manage wearable sharing.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
-                .loopCard()
+                .buttonStyle(.plain)
+
+                ForEach(profile.groups) { group in
+                    if let manager = profile.managers[group.id] {
+                        WearerGroupLinkRow(
+                            group: group,
+                            manager: manager,
+                            knownDeviceIDs: knownDeviceIDs,
+                            onQuickShare: { onQuickShare(manager) }
+                        )
+                    }
+                }
+                Text("Tap Share Now to share your wearable immediately, or tap Family Groups above to join a new group.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            .loopCard()
         }
-        .buttonStyle(.plain)
     }
 
     private func simpleCard(title: String, subtitle: String) -> some View {
@@ -1604,6 +1618,7 @@ private struct WearerGroupLinkRow: View {
     let group: LoopGroup
     @ObservedObject var manager: FamilyDeviceManager
     let knownDeviceIDs: Set<String>
+    let onQuickShare: () -> Void
 
     private var isWearableShared: Bool {
         manager.linkedDeviceIDs.contains { linkedID in
@@ -1626,9 +1641,13 @@ private struct WearerGroupLinkRow: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(LoopStyle.accent)
             } else {
-                Label("Wearable not shared yet — tap to link", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
+                Button(action: onQuickShare) {
+                    Label("Share Now", systemImage: "square.and.arrow.up")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(LoopStyle.green)
+                .foregroundStyle(LoopStyle.darkInk)
             }
         }
         .padding(.vertical, 6)

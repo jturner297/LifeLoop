@@ -119,13 +119,32 @@ final class LoopNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["groupCode": groupCode]
         let request = UNNotificationRequest(identifier: "lifeloop.checkin.incoming.\(checkInID)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
+
+        let missedContent = UNMutableNotificationContent()
+        missedContent.title = "Missed Check-In Ping"
+        missedContent.body = "You missed a check-in ping from \(cleanRequester). Please call them to let them know you are OK."
+        if UserDefaults.standard.object(forKey: "notifications.sound") as? Bool ?? true {
+            missedContent.sound = .default
+        }
+        if #available(iOS 15.0, *) {
+            missedContent.interruptionLevel = .timeSensitive
+        }
+        missedContent.threadIdentifier = groupCode
+        missedContent.categoryIdentifier = "FAMILY_ALERT"
+        missedContent.userInfo = ["groupCode": groupCode]
+        let missedTrigger = UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)
+        let missedRequest = UNNotificationRequest(identifier: "lifeloop.checkin.missed.\(checkInID)", content: missedContent, trigger: missedTrigger)
+        UNUserNotificationCenter.current().add(missedRequest)
     }
 
     nonisolated func clearIncomingCheckInNotification(checkInID: String) {
         let center = UNUserNotificationCenter.current()
-        let identifier = "lifeloop.checkin.incoming.\(checkInID)"
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        let identifiers = [
+            "lifeloop.checkin.incoming.\(checkInID)",
+            "lifeloop.checkin.missed.\(checkInID)"
+        ]
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func notifyRemoteChargingDevicesIfNeeded(_ devices: [FamilyDeviceSnapshot], localDeviceIDs: Set<String>) {
