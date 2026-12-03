@@ -29,12 +29,14 @@ bool ledRedState = true;
 const float CONVERT_G_TO_MS2 = 9.81f;
 
 const char* FALL_LABEL = "NewFall";        
-const float FALL_PROB_THRESHOLD = 0.90f;   
-const float IMPACT_GATE_MS2 = 35.0f;       
+const float FALL_PROB_THRESHOLD  = 0.85f;  // Edge AI confidence threshold
+const float IMPACT_GATE_MS2      = 28.0f;  // Peak impact acceleration (m/s^2, ~2.85g)
+const float SUSTAINED_IMPACT_MS2 = 20.0f;  // Multi-sample impact energy floor (~2.0g)
+const float FREEFALL_GATE_MS2    = 7.5f;   // Pre-impact downward drop (< ~0.76g) within 600ms
 
-const float MOTION_DEV_MS2 = 3.0f;         
-const float MAX_ACTIVE_FRACTION = 0.5f;    
-const unsigned long SETTLE_MS = 1000;      
+const float MOTION_DEV_MS2       = 2.0f;   // Normal arm/walking motion (>2.0 m/s^2 off 1g)
+const float MAX_ACTIVE_FRACTION  = 0.30f;  // >30% active samples during recovery auto-cancels
+const unsigned long SETTLE_MS    = 1000;      
 unsigned long recoverySamples = 0;
 unsigned long activeSamples = 0;
 
@@ -52,7 +54,10 @@ unsigned long buttonPressStartTime = 0;
 bool buttonActionHandled = false;
 bool returnToSleepAfterPing = false;
 unsigned long lastMpuReadTime = 0;
-const unsigned long MPU_READ_INTERVAL = 10; 
+// Automatically sync IMU polling interval to the Edge Impulse model's trained sample rate
+const unsigned long MPU_READ_INTERVAL = (EI_CLASSIFIER_INTERVAL_MS >= 1)
+    ? (unsigned long)(EI_CLASSIFIER_INTERVAL_MS + 0.5f)
+    : 10UL;
 
 float imuBuffer[EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE] = {0};
 int imuBufferIndex = 0;
@@ -242,7 +247,8 @@ void setup() {
   Wire.begin();
   
   myIMU.settings.accelRange = 8;
-  myIMU.settings.accelSampleRate = 104;
+  // Match hardware ODR to Edge Impulse model frequency (LSM6DS3 supports 104 Hz / 208 Hz)
+  myIMU.settings.accelSampleRate = (EI_CLASSIFIER_FREQUENCY >= 150) ? 208 : 104;
   myIMU.begin();
 
   if (particleSensor.begin(Wire, I2C_SPEED_FAST)) {
@@ -385,35 +391,84 @@ void loop() {
         imuBuffer[imuBufferIndex++] = myIMU.readFloatAccelZ() * CONVERT_G_TO_MS2;
 
         if (imuBufferIndex >= EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE) {
-            signal_t signal;
-            numpy::signal_from_buffer(imuBuffer, EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE, &signal);
-            ei_impulse_result_t result = { 0 };
-            EI_IMPULSE_ERROR err = run_classifier(&signal, &result, false);
+            // Fast pre-check (<0.2ms): skip heavy neural network unless a real impact peak exists.
+            // This eliminates CPU lag for heart rate, BLE, and button polling during normal wear.
+            const int totalSamples = EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE / 3;
+            float peakMag = 0.0f;
+            int peakIdx = 0;
 
-            if (err == EI_IMPULSE_OK) {
-                float fallProb = 0.0;
-                for (size_t ix = 0; ix < EI_CLASSIFIER_LABEL_COUNT; ix++) {
-                    if (strcmp(result.classification[ix].label, FALL_LABEL) == 0) {
-                        fallProb = result.classification[ix].value;
-                    }
+            for (int s = 0; s < totalSamples; s++) {
+                int base = s * 3;
+                float mag = magnitude(imuBuffer[base], imuBuffer[base + 1], imuBuffer[base + 2]);
+                if (mag > peakMag) {
+                    peakMag = mag;
+                    peakIdx = s;
                 }
-                
-                if (fallProb > FALL_PROB_THRESHOLD) {
-                    bool validImpact = false;
-                    float peakMag = 0;
-                    for (int i = 0; i + 2 < EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE; i += 3) {
-                        float mag = magnitude(imuBuffer[i], imuBuffer[i+1], imuBuffer[i+2]);
-                        if (mag > peakMag) peakMag = mag;
-                        if (mag > IMPACT_GATE_MS2) {
-                            validImpact = true;
+            }
+
+            if (peakMag >= IMPACT_GATE_MS2) {
+                signal_t signal;
+                numpy::signal_from_buffer(imuBuffer, EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE, &signal);
+                ei_impulse_result_t result = { 0 };
+                EI_IMPULSE_ERROR err = run_classifier(&signal, &result, false);
+
+                if (err == EI_IMPULSE_OK) {
+                    float fallProb = 0.0f;
+                    for (size_t ix = 0; ix < EI_CLASSIFIER_LABEL_COUNT; ix++) {
+                        if (strcmp(result.classification[ix].label, FALL_LABEL) == 0) {
+                            fallProb = result.classification[ix].value;
                         }
                     }
-                    
-                    if (validImpact) {
-                        observationStartTime = now;
-                        recoverySamples = 0;
-                        activeSamples = 0;
-                        fallState = Recovering; 
+
+                    // Stage 2: Check for pre-impact free-fall dip within 600ms BEFORE peak
+                    const int preWindow = (int)(0.60f * EI_CLASSIFIER_FREQUENCY);
+                    int preStart = peakIdx - preWindow;
+                    if (preStart < 0) preStart = 0;
+                    float minPreMag = 99.0f;
+                    for (int s = preStart; s < peakIdx; s++) {
+                        int base = s * 3;
+                        float mag = magnitude(imuBuffer[base], imuBuffer[base + 1], imuBuffer[base + 2]);
+                        if (mag < minPreMag) minPreMag = mag;
+                    }
+
+                    // Stage 3: Require sustained multi-sample impact around peak (±150ms)
+                    const int impactHalfWindow = (int)(0.15f * EI_CLASSIFIER_FREQUENCY);
+                    int impStart = peakIdx - impactHalfWindow;
+                    int impEnd   = peakIdx + impactHalfWindow;
+                    if (impStart < 0) impStart = 0;
+                    if (impEnd >= totalSamples) impEnd = totalSamples - 1;
+                    int impactSamples = 0;
+                    for (int s = impStart; s <= impEnd; s++) {
+                        int base = s * 3;
+                        float mag = magnitude(imuBuffer[base], imuBuffer[base + 1], imuBuffer[base + 2]);
+                        if (mag >= SUSTAINED_IMPACT_MS2) impactSamples++;
+                    }
+                    const int minImpactSamples = 2;
+
+                    bool passProb      = (fallProb > FALL_PROB_THRESHOLD);
+                    bool passFreeFall  = (minPreMag <= FREEFALL_GATE_MS2);
+                    bool passSustained = (impactSamples >= minImpactSamples);
+                    bool validFall     = passProb && passFreeFall && passSustained;
+
+                    if (Serial) {
+                        Serial.print("[FALL] prob="); Serial.print(fallProb, 2);
+                        Serial.print(" peak=");       Serial.print(peakMag, 1);
+                        Serial.print(" preMin=");     Serial.print(minPreMag, 1);
+                        Serial.print(" impN=");       Serial.print(impactSamples);
+                        Serial.print(" -> ");         Serial.println(validFall ? "EMERGENCY" : "REJECTED");
+                    }
+
+                    if (validFall) {
+                        // Jump straight to Emergency (user has 30s countdown + button/in-app cancel)
+                        imuBufferIndex = 0;
+                        fallState = Emergency;
+                        ledRedState = false;
+                        lastBlinkTime = now;
+                        digitalWrite(LED_BLUE, HIGH);
+                        digitalWrite(LED_GREEN, HIGH);
+                        digitalWrite(LED_RED, LOW);
+                        digitalWrite(MOTOR_PIN, HIGH);
+                        break;
                     }
                 }
             }
@@ -459,6 +514,10 @@ void loop() {
           
           if (now - observationStartTime >= OBSERVATION_WINDOW) {
             float activeFrac = recoverySamples ? (float)activeSamples / recoverySamples : 0;
+            if (Serial) {
+              Serial.print("[RECOVERY] activeFrac="); Serial.print(activeFrac, 2);
+              Serial.println(activeFrac > MAX_ACTIVE_FRACTION ? " -> AUTO-CANCELED" : " -> EMERGENCY");
+            }
             if (activeFrac > MAX_ACTIVE_FRACTION) {
               fallState = Normal;
               imuBufferIndex = 0;
