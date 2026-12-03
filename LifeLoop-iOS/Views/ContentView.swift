@@ -1583,11 +1583,22 @@ private struct WearerFamilyStatusCard: View {
                         )
                     }
                 }
-                Text("Tap Share Now to share your wearable immediately, or tap Family Groups above to join a new group.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if hasUnsharedGroup {
+                    Text("Tap Share Now to share your wearable immediately, or tap Family Groups above to join a new group.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .loopCard()
+        }
+    }
+
+    private var hasUnsharedGroup: Bool {
+        profile.groups.contains { group in
+            guard let manager = profile.managers[group.id] else { return false }
+            return !manager.linkedDeviceIDs.contains { linkedID in
+                knownDeviceIDs.contains { $0.caseInsensitiveCompare(linkedID) == .orderedSame }
+            }
         }
     }
 
@@ -1637,7 +1648,7 @@ private struct WearerGroupLinkRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if isWearableShared {
-                Label("Wearable shared", systemImage: "checkmark.circle.fill")
+                Label("Device shared", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(LoopStyle.accent)
             } else {
