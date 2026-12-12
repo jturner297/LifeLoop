@@ -1,8 +1,10 @@
-﻿# Life Loop
+﻿<p align="center">
+  <img src="resources/branding/LifeLoopLogo.png" alt="Life Loop Logo" width="320" />
+</p>
+
+# Life Loop
 
 **Life Loop** is a wrist-worn fall-detection and cardiac-monitoring wearable paired with an iOS companion app and a serverless AWS backend, developed by Team Short Circuit at Kennesaw State University.
-
-![Life Loop V2 PCB Front Render](pcb/LLV2/pcb_front.png)
 
 ---
 
@@ -56,6 +58,12 @@ LifeLoop/
 ## Getting Started by Subsystem
 
 ### 1. Hardware (`pcb/`)
+
+<p align="center">
+  <img src="pcb/LLV2/pcb_front.png" alt="Life Loop V2 PCB Front Render" width="280" />
+  <img src="pcb/LLV2/pcb_back.png" alt="Life Loop V2 PCB Back Render" width="280" />
+</p>
+
 * **Active Design:** Open `pcb/LLV2/LLV2.kicad_pro` in **KiCad** for the V2 production board (30.5 mm x 23.5 mm footprint, integrated coin vibration motor driver, castellated MAX30102 mounting, and direct LiPo battery through-holes).
 * **Manufacturing Outputs:** Ready-to-order BOM (`bom.csv`), pick-and-place (`positions.csv`), IPC netlist, and Gerber bundle live under `pcb/LLV2/production/`.
 * **Legacy Revision:** The initial prototype board (`LLV1`) and its Gerbers are preserved in `pcb/LLV1/` and `pcb/Gerbers/`.
