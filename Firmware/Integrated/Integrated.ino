@@ -6,7 +6,7 @@
 #include <string.h>
 
 // ── Hardware Definitions ──────────────────────────────────────────────────────
-#define BUTTON_PIN D1
+#define BUTTON_PIN D3
 #define MOTOR_PIN  D2         // MOSFET Gate for Vibration Motor
 
 // ── Battery Settings ──────────────────────────────────────────────────────────

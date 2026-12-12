@@ -524,7 +524,7 @@
     "last_paths": {
       "idf": "",
       "netlist": "",
-      "plot": "",
+      "plot": "../../../../../Pictures/New folder/",
       "specctra_dsn": "",
       "step": "LLV2.step",
       "vrml": ""
