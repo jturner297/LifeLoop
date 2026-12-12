@@ -1,0 +1,225 @@
+(footprint "Untitled"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 8.255 8.001 0)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "68720115-839c-4a15-bdb2-a6b8734132e1")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "MAX30102 Breakout"
+		(at 0 1 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "d98757e3-827c-4f6d-bee0-43afb86ce597")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "66908b28-033b-413f-9980-bd845f4885b5")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "bae610c9-807c-40ad-9bd3-5aac26c4859f")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -10.15 -8)
+		(end 10.15 -8)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "44510945-46c8-4b15-b181-09d35f202b43")
+	)
+	(fp_line
+		(start -10.15 7.2)
+		(end -10.15 -8)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "8abc73ac-55fb-4584-af88-5ac391addf68")
+	)
+	(fp_line
+		(start 10.15 -8)
+		(end 10.15 7.2)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "cb95ec63-02d2-4bd7-8685-dd069c870ef4")
+	)
+	(fp_line
+		(start 10.15 7.2)
+		(end -10.15 7.2)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "314830b2-d18a-4d4a-b7ee-f8083490676e")
+	)
+	(fp_text user "VIN"
+		(at -3.429 -2.667 90)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "0620bc39-1cf4-4995-9100-2f60c28c7f73")
+		(effects
+			(font
+				(size 0.7 0.7)
+				(thickness 0.1)
+			)
+			(justify left bottom)
+		)
+	)
+	(fp_text user "SDA"
+		(at -0.889 -2.413 90)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "951dbc7e-e5ab-4930-b69a-a0679e882a60")
+		(effects
+			(font
+				(size 0.7 0.7)
+				(thickness 0.1)
+			)
+			(justify left bottom)
+		)
+	)
+	(fp_text user "SCL"
+		(at 1.651 -2.413 90)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "bcae38e6-564c-49c2-a43c-c73077f1ccc6")
+		(effects
+			(font
+				(size 0.7 0.7)
+				(thickness 0.1)
+			)
+			(justify left bottom)
+		)
+	)
+	(fp_text user "GND"
+		(at 4.191 -2.286 90)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "839b1989-c5d0-435a-8935-b654e3fd0193")
+		(effects
+			(font
+				(size 0.7 0.7)
+				(thickness 0.1)
+			)
+			(justify left bottom)
+		)
+	)
+	(fp_text user "MAX30102 BREAKOUT MODULE"
+		(at 0 2.5 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "2a475ff7-2635-4b0b-8e11-c0d8803f14a1")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "2" thru_hole circle
+		(at 1.25 -5.334)
+		(size 1.27 1.27)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "0096f21c-ab1c-49d5-94fa-9579efce702a")
+	)
+	(pad "3" thru_hole circle
+		(at -1.29 -5.334)
+		(size 1.27 1.27)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "0b626af3-28c0-4e04-87a6-ca1b94b99e23")
+	)
+	(pad "11" thru_hole rect
+		(at -3.83 -5.334)
+		(size 1.27 1.27)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "fb581c16-b69f-4681-9a68-cf458e22d69e")
+	)
+	(pad "12" thru_hole circle
+		(at 3.79 -5.334)
+		(size 1.27 1.27)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "29d35da1-4a9c-45a6-bf7a-8329a2a0222d")
+	)
+	(zone
+		(layer "F.SilkS")
+		(uuid "74d5161c-e57a-4d65-8480-863bfc85cb17")
+		(hatch edge 0.5)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.25)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads not_allowed)
+			(copperpour allowed)
+			(footprints not_allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy -10.15 -8) (xy 10.15 -8) (xy 10.15 7.2) (xy -10.15 7.2)
+			)
+		)
+	)
+	(embedded_fonts no)
+)
