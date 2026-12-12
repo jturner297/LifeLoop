@@ -192,8 +192,7 @@ Houses a 4-tab bottom navigation bar for caregivers:
 Communicates with AWS AppSync GraphQL API backend using Amplify API plugin with AWS Cognito User Pools authorization (`AMAZON_COGNITO_USER_POOLS`).
 
 * **Authentication & Auth Plugin:**
-  * User Pool ID: `us-east-2_zO8kdjTEs`
-  * App Client ID: `si1qof5nhh76a6gguldcth0nn`
+  * Configured via `Networking/amplifyconfiguration.json` (AWS Cognito User Pool & App Client)
   * Region: `us-east-2`
   * Auth Flow: `USER_SRP_AUTH`
   * Cognito User Attributes: Synchronizes user role (`wearer` / `family`) under the `profile` attribute.
@@ -222,4 +221,3 @@ Communicates with AWS AppSync GraphQL API backend using Amplify API plugin with 
 * **Caregiver Phone Number Protection:** Contact creation UI includes validation to prevent users from adding their own phone number as an emergency call contact.
 * **Dynamic Dark Mode:** Adaptation of `LoopStyle` design system for Light, Dark, and System color schemes.
 * **Robust WebSocket Subscription Management:** Automatic pausing on sign-out and exponential backoff retry logic for authorized/unauthorized WebSocket connection drops.
-* **Automated Documentation Workflow:** Maintains project documentation automatically via Gemini CLI workflow (`.github/workflows/auto-docs.yml`).
