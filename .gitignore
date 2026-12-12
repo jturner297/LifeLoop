@@ -32,3 +32,16 @@ format_sisfall.py
 AWS/
 LifeLoop-Documents
 .github/workflows
+
+# --- Repo Hygiene & Secrets ---
+*.zip
+ios/LifeLoop-iOS/Secrets/Secrets.xcconfig
+**/Secrets.xcconfig
+.DS_Store
+Thumbs.db
+
+# --- KiCad / PCB Temporary Files ---
+*-backups/
+*.lck
+*.kicad_prl
+fp-info-cache
