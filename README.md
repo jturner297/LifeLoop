@@ -4,10 +4,23 @@
 
 # Life Loop
 
-**Life Loop** is a wrist-worn fall-detection and cardiac-monitoring wearable paired with an iOS companion app and a serverless AWS backend, developed by Team Short Circuit at Kennesaw State University.
+**Life Loop** is a discreet, wearable device that continuously monitors a loved one’s location and vitals, instantly alerting a shared family network and EMS if a health crisis or fall occurs.
+
 
 ---
+## Project Walkthrough & Demo
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=NmShF07KpkQ">
+    <img src="https://img.youtube.com/vi/NmShF07KpkQ/maxresdefault.jpg" alt="Watch the Life Loop Project Walkthrough and Live Demo on YouTube" width="680" />
+  </a>
+</p>
+
+<p align="center">
+  <em>Click above to watch the full presentation (13:37)</em><br />
+</p>
+
+---
 ## System Overview
 
 | Subsystem | Stack / Core Components | Location |
